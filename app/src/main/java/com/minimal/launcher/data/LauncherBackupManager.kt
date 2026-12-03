@@ -52,6 +52,9 @@ object LauncherBackupManager {
             put("drawerStyle", state.drawerStyle.id)
             put("folderSortMode", state.folderSortMode.id)
             put("workProfileMode", state.workProfileMode.id)
+            put("workProfileInHvAsFolder", state.workProfileInHvAsFolder)
+            put("workFirstInHvMode", state.workFirstInHvMode)
+            put("workAutoGroupStatus", state.workAutoGroupStatus)
             put("bottomAlignedApps", state.bottomAlignedApps)
 
             put("homePageCount", state.homePageCount)
@@ -427,7 +430,14 @@ object LauncherBackupManager {
             useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
             minimalMode = root.optBoolean("minimalMode", false),
             enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
-            workProfileMode = WorkProfileDisplayMode.fromId(root.optString("workProfileMode", null)),
+            workProfileMode = WorkProfileDisplayMode.fromId(root.optString("workProfileMode", "")),
+            workProfileInHvAsFolder = if (root.has("workProfileInHvAsFolder")) {
+                root.optBoolean("workProfileInHvAsFolder", false)
+            } else {
+                WorkProfileDisplayMode.fromId(root.optString("workProfileMode", "")) == WorkProfileDisplayMode.FOLDER
+            },
+            workFirstInHvMode = root.optBoolean("workFirstInHvMode", false),
+            workAutoGroupStatus = root.optString("workAutoGroupStatus", "none").ifBlank { "none" },
             spacingConfig = spacing,
             drawerFolders = drawerFolders,
             clonedApps = clonedApps,

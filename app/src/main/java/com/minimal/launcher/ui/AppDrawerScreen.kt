@@ -226,6 +226,8 @@ fun AppDrawerScreen(
     onDeleteCategory: (String) -> Unit = {},
     onReorderCategoryApps: (String, String, Int) -> Unit = { _, _, _ -> },
     onReorderDrawerFolderApps: (String, String, Int) -> Unit = { _, _, _ -> },
+    onConfirmWorkAutoGroup: () -> Unit = {},
+    onRevertWorkAutoGroup: () -> Unit = {},
     onCloneApp: (InstalledApp) -> Boolean = { false },
     onRemoveClonedApp: (String) -> Unit = {}
 ) {
@@ -233,7 +235,20 @@ fun AppDrawerScreen(
     var appPopupMenu by remember { mutableStateOf<AppPopupMenuState?>(null) }
     var selectedFolderForMenu by remember { mutableStateOf<AppCategory?>(null) }
     var folderToRename by remember { mutableStateOf<AppCategory?>(null) }
-    var selectedWorkTab by remember { mutableStateOf(false) }
+    val isHvLayout = uiState.drawerStyle == AppDrawerStyle.VERTICAL_GRID ||
+        uiState.drawerStyle == AppDrawerStyle.HORIZONTAL_GRID
+    val showHvWorkTabBar = isHvLayout &&
+        uiState.workProfileApps.isNotEmpty() &&
+        !uiState.workProfileInHvAsFolder
+    var selectedWorkTab by remember { mutableStateOf(showHvWorkTabBar && uiState.workFirstInHvMode) }
+    LaunchedEffect(
+        isHvLayout,
+        uiState.workProfileInHvAsFolder,
+        uiState.workFirstInHvMode,
+        uiState.workProfileApps.isNotEmpty()
+    ) {
+        selectedWorkTab = showHvWorkTabBar && uiState.workFirstInHvMode
+    }
     var openedDrawerFolderId by remember { mutableStateOf<String?>(null) }
     var showCreateDrawerFolderDialog by remember { mutableStateOf(false) }
     var drawerFolderToRename by remember { mutableStateOf<DrawerFolderItem?>(null) }
@@ -915,23 +930,32 @@ fun AppDrawerScreen(
                     }
                 }
 
-                if (!uiState.bottomAlignedApps) {
-                    searchBar()
-                    Spacer(modifier = Modifier.height((8 + uiState.spacingConfig.drawer.topBarClearanceDp).dp))
-                    if (uiState.workProfileApps.isNotEmpty() && uiState.workProfileMode == WorkProfileDisplayMode.TAB) {
+                val hvWorkTabBar: @Composable () -> Unit = {
+                    if (showHvWorkTabBar) {
+                        val workTabOptions = if (uiState.workFirstInHvMode) {
+                            listOf(
+                                true to "Work (${uiState.workProfileApps.size})",
+                                false to "Personal (${uiState.personalApps.size})"
+                            )
+                        } else {
+                            listOf(
+                                false to "Personal (${uiState.personalApps.size})",
+                                true to "Work (${uiState.workProfileApps.size})"
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(false to "Personal (${uiState.personalApps.size})", true to "Work (${uiState.workProfileApps.size})").forEach { (isWork, title) ->
+                            workTabOptions.forEach { (isWork, title) ->
                                 val active = selectedWorkTab == isWork
                                 Surface(
                                     onClick = { selectedWorkTab = isWork },
                                     shape = CircleShape,
-                                    color = if (active) AccentWhite else SurfaceDark,
-                                    border = BorderStroke(1.dp, if (active) AccentWhite else HairlineBorder),
+                                    color = if (active) AccentWhite else resolveComponentContainerColor(),
+                                    border = if (active) BorderStroke(1.dp, AccentWhite) else resolveComponentBorder(),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
@@ -945,6 +969,12 @@ fun AppDrawerScreen(
                             }
                         }
                     }
+                }
+
+                if (!uiState.bottomAlignedApps) {
+                    searchBar()
+                    Spacer(modifier = Modifier.height((8 + uiState.spacingConfig.drawer.topBarClearanceDp).dp))
+                    hvWorkTabBar()
                 }
 
                 val listAlignment = if (uiState.bottomAlignedApps) Alignment.Bottom else Alignment.Top
@@ -1148,13 +1178,15 @@ fun AppDrawerScreen(
                     }
                     val baseDrawerApps = remember(
                         uiState.visibleApps,
-                        uiState.workProfileMode,
+                        isHvLayout,
+                        uiState.workProfileInHvAsFolder,
                         selectedWorkTab,
                         uiState.workProfileApps
                     ) {
                         when {
+                            !isHvLayout -> uiState.visibleApps
                             uiState.workProfileApps.isEmpty() -> uiState.visibleApps
-                            uiState.workProfileMode == WorkProfileDisplayMode.TAB ->
+                            !uiState.workProfileInHvAsFolder ->
                                 if (selectedWorkTab) uiState.workProfileApps else uiState.personalApps
                             else -> uiState.personalApps
                         }
@@ -1172,18 +1204,25 @@ fun AppDrawerScreen(
                         }
                         filtered.sortedBy { it.label.lowercase() }
                     }
-                    val activeDrawerFolders = remember(uiState.drawerFolders, uiState.workProfileMode, uiState.workProfileApps) {
+                    val activeDrawerFolders = remember(
+                        uiState.drawerFolders,
+                        uiState.workProfileInHvAsFolder,
+                        uiState.workFirstInHvMode,
+                        uiState.workProfileApps
+                    ) {
+                        val workFolder = if (uiState.workProfileApps.isNotEmpty() && uiState.workProfileInHvAsFolder) {
+                            DrawerFolderItem(
+                                id = "__work_profile_folder__",
+                                name = "Work",
+                                packages = uiState.workProfileApps.map { it.packageName }
+                            )
+                        } else {
+                            null
+                        }
                         buildList {
+                            if (workFolder != null && uiState.workFirstInHvMode) add(workFolder)
                             addAll(uiState.drawerFolders)
-                            if (uiState.workProfileApps.isNotEmpty() && uiState.workProfileMode == WorkProfileDisplayMode.FOLDER) {
-                                add(
-                                    DrawerFolderItem(
-                                        id = "__work_profile_folder__",
-                                        name = "Work",
-                                        packages = uiState.workProfileApps.map { it.packageName }
-                                    )
-                                )
-                            }
+                            if (workFolder != null && !uiState.workFirstInHvMode) add(workFolder)
                         }
                     }
                     val gridFolders = remember(activeDrawerFolders, selectedWorkTab) {
@@ -1633,7 +1672,8 @@ fun AppDrawerScreen(
                 }
 
                 if (uiState.bottomAlignedApps) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    hvWorkTabBar()
                     searchBar()
                 }
                 if (isSelectionMode && activeDrag == null) {
@@ -1853,6 +1893,35 @@ fun AppDrawerScreen(
                         onAddAppsToDrawerFolder(folder.id, picked)
                     }
                     drawerFolderPendingAddApps = null
+                }
+            )
+        }
+
+        if ((uiState.drawerStyle == AppDrawerStyle.FOLDERS || uiState.drawerStyle == AppDrawerStyle.TAB) &&
+            uiState.workAutoGroupStatus == "pending" &&
+            uiState.workProfileApps.isNotEmpty()
+        ) {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = resolveComponentContainerColor(),
+                title = { Text("Work Profile Apps Grouped") },
+                text = {
+                    Text(
+                        text = "${uiState.workProfileApps.size} work profile app(s) were automatically grouped into a Work " +
+                            "${if (uiState.drawerStyle == AppDrawerStyle.TAB) "tab" else "category folder"}.\n\nKeep this Work group or revert work apps back to their previous ungrouped state?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = onConfirmWorkAutoGroup) {
+                        Text("Okay", color = AccentWhite)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onRevertWorkAutoGroup) {
+                        Text("Revert", color = TextSecondary)
+                    }
                 }
             )
         }

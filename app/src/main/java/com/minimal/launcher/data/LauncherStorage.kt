@@ -68,6 +68,14 @@ class LauncherStorage(context: Context) {
         val surfaceConfig = parseSurfaceConfig(prefs.getString(KEY_SURFACE_CONFIG, null))
         val showLayoutSwitchQuickSetting = prefs.getBoolean(KEY_SHOW_LAYOUT_QUICK_SWITCH, true)
         val workProfileMode = WorkProfileDisplayMode.fromId(prefs.getString(KEY_WORK_PROFILE_MODE, null))
+        val workProfileInHvAsFolder = if (prefs.contains(KEY_WORK_PROFILE_HV_FOLDER)) {
+            prefs.getBoolean(KEY_WORK_PROFILE_HV_FOLDER, false)
+        } else {
+            workProfileMode == WorkProfileDisplayMode.FOLDER
+        }
+        val workFirstInHvMode = prefs.getBoolean(KEY_WORK_FIRST_HV, false)
+        val workAutoGroupStatus = prefs.getString(KEY_WORK_AUTO_GROUP_STATUS, "none") ?: "none"
+        val workPreGroupAssignments = parseStringMap(prefs.getString(KEY_WORK_PRE_GROUP_ASSIGNMENTS, null))
         val spacingConfig = parseSpacingConfig(prefs.getString(KEY_SPACING_CONFIG, null))
         val drawerFolders = parseDrawerFolders(prefs.getString(KEY_DRAWER_FOLDERS, null))
         val categoryAppOrders = parseStringListMap(prefs.getString(KEY_CATEGORY_APP_ORDERS, null))
@@ -139,6 +147,10 @@ class LauncherStorage(context: Context) {
             surfaceConfig = surfaceConfig,
             showLayoutSwitchQuickSetting = showLayoutSwitchQuickSetting,
             workProfileMode = workProfileMode,
+            workProfileInHvAsFolder = workProfileInHvAsFolder,
+            workFirstInHvMode = workFirstInHvMode,
+            workAutoGroupStatus = workAutoGroupStatus,
+            workPreGroupAssignments = workPreGroupAssignments,
             spacingConfig = spacingConfig,
             drawerFolders = drawerFolders,
             categoryAppOrders = categoryAppOrders,
@@ -197,6 +209,10 @@ class LauncherStorage(context: Context) {
             .putString(KEY_SURFACE_CONFIG, serializeSurfaceConfig(state.surfaceConfig))
             .putBoolean(KEY_SHOW_LAYOUT_QUICK_SWITCH, state.showLayoutSwitchQuickSetting)
             .putString(KEY_WORK_PROFILE_MODE, state.workProfileMode.id)
+            .putBoolean(KEY_WORK_PROFILE_HV_FOLDER, state.workProfileInHvAsFolder)
+            .putBoolean(KEY_WORK_FIRST_HV, state.workFirstInHvMode)
+            .putString(KEY_WORK_AUTO_GROUP_STATUS, state.workAutoGroupStatus)
+            .putString(KEY_WORK_PRE_GROUP_ASSIGNMENTS, serializeStringMap(state.workPreGroupAssignments))
             .putString(KEY_SPACING_CONFIG, serializeSpacingConfig(state.spacingConfig))
             .putString(KEY_DRAWER_FOLDERS, serializeDrawerFolders(state.drawerFolders))
             .putString(KEY_CATEGORY_APP_ORDERS, serializeStringListMap(state.categoryAppOrders))
@@ -695,6 +711,10 @@ class LauncherStorage(context: Context) {
         private const val KEY_SURFACE_CONFIG = "component_surface_config"
         private const val KEY_SHOW_LAYOUT_QUICK_SWITCH = "show_layout_quick_switch"
         private const val KEY_WORK_PROFILE_MODE = "work_profile_mode"
+        private const val KEY_WORK_PROFILE_HV_FOLDER = "work_profile_in_hv_as_folder"
+        private const val KEY_WORK_FIRST_HV = "work_first_in_hv_mode"
+        private const val KEY_WORK_AUTO_GROUP_STATUS = "work_auto_group_status"
+        private const val KEY_WORK_PRE_GROUP_ASSIGNMENTS = "work_pre_group_assignments"
         private const val KEY_SPACING_CONFIG = "spacing_config"
         private const val KEY_DRAWER_FOLDERS = "drawer_folders"
         private const val KEY_CATEGORY_APP_ORDERS = "category_app_orders"

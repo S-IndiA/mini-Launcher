@@ -466,6 +466,8 @@ class MainActivity : ComponentActivity() {
                                     onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
                                     onAddAppsToDrawerFolder = viewModel::addAppsToDrawerFolder,
                                     onRemoveAppFromDrawerFolder = viewModel::removeAppFromDrawerFolder,
+                                    onConfirmWorkAutoGroup = viewModel::confirmWorkAutoGroup,
+                                    onRevertWorkAutoGroup = viewModel::revertWorkAutoGroup,
                                     onCloneApp = viewModel::cloneApp,
                                     onRemoveClonedApp = viewModel::removeClonedApp
                                 )

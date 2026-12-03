@@ -195,6 +195,8 @@ fun SettingsScreen(
     onUpdateSurfaceConfig: ((ComponentSurfaceConfig) -> ComponentSurfaceConfig) -> Unit = {},
     onToggleLayoutSwitchQuickSetting: (Boolean) -> Unit = {},
     onSelectWorkProfileMode: (WorkProfileDisplayMode) -> Unit = {},
+    onToggleWorkProfileInHvAsFolder: (Boolean) -> Unit = {},
+    onToggleWorkFirstInHvMode: (Boolean) -> Unit = {},
     onUpdateHomeSpacing: ((HomeSpacingConfig) -> HomeSpacingConfig) -> Unit = {},
     onResetHomeSpacing: () -> Unit = {},
     onUpdateFolderSpacing: ((FolderSpacingConfig) -> FolderSpacingConfig) -> Unit = {},
@@ -1158,43 +1160,24 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("Work Profile Display", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        text = "Choose how work profile apps appear in the App Drawer",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        WorkProfileDisplayMode.entries.forEach { mode ->
-                                            val selected = uiState.workProfileMode == mode
-                                            Surface(
-                                                onClick = { onSelectWorkProfileMode(mode) },
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = if (selected) AccentWhite else PureBlack,
-                                                border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = mode.title,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (selected) PureBlack else TextPrimary,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            SettingToggleCard(
+                                title = "Work Profile Folder (H & V)",
+                                subtitle = if (uiState.workProfileInHvAsFolder) {
+                                    "ON: Group work profile apps inside a Work Folder in Horizontal & Vertical grids"
+                                } else {
+                                    "OFF (Default): Show work profile apps in a dedicated Work Tab"
+                                },
+                                checked = uiState.workProfileInHvAsFolder,
+                                onCheckedChange = onToggleWorkProfileInHvAsFolder
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Work First Mode (H & V)",
+                                subtitle = "Prioritize and display the Work Profile tab or folder first when opening Horizontal or Vertical drawer",
+                                checked = uiState.workFirstInHvMode,
+                                onCheckedChange = onToggleWorkFirstInHvMode
+                            )
                         }
                         item {
                             SpacingSectionCard(

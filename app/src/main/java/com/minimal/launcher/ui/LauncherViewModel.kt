@@ -125,6 +125,10 @@ data class LauncherUiState(
     val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
+    val workProfileInHvAsFolder: Boolean = false,
+    val workFirstInHvMode: Boolean = false,
+    val workAutoGroupStatus: String = "none",
+    val workPreGroupAssignments: Map<String, String> = emptyMap(),
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
@@ -229,8 +233,17 @@ data class LauncherUiState(
         }
 
         val nonEmpty = effectiveCategories.mapNotNull { category ->
-            val list = grouped[category.id].orEmpty()
-            if (list.isEmpty()) null else TabCategoryGroup(category = category, apps = list)
+            val raw = grouped[category.id].orEmpty()
+            if (raw.isEmpty()) null else {
+                val customOrder = categoryAppOrders[category.id]
+                val ordered = if (customOrder == null) {
+                    raw
+                } else {
+                    val rank = customOrder.withIndex().associate { (i, pkg) -> pkg to i }
+                    raw.sortedWith(compareBy<InstalledApp> { rank[it.packageName] ?: Int.MAX_VALUE }.thenBy { it.label.lowercase() })
+                }
+                TabCategoryGroup(category = category, apps = ordered)
+            }
         }
 
         return when (folderSortMode) {
@@ -424,6 +437,10 @@ class LauncherController private constructor(private val appContext: Application
                     surfaceConfig = saved.surfaceConfig,
                     showLayoutSwitchQuickSetting = saved.showLayoutSwitchQuickSetting,
                     workProfileMode = saved.workProfileMode,
+                    workProfileInHvAsFolder = saved.workProfileInHvAsFolder,
+                    workFirstInHvMode = saved.workFirstInHvMode,
+                    workAutoGroupStatus = saved.workAutoGroupStatus,
+                    workPreGroupAssignments = saved.workPreGroupAssignments,
                     spacingConfig = saved.spacingConfig,
                     drawerFolders = saved.drawerFolders,
                     categoryAppOrders = saved.categoryAppOrders,
@@ -475,8 +492,10 @@ class LauncherController private constructor(private val appContext: Application
                 } else {
                     updatedState
                 }
-                val pruned = pruneEmptyContainers(withNewApps)
-                if (pruned != withNewApps) shouldPersist = true
+                val withWorkGroup = applyWorkProfileAutoGrouping(withNewApps)
+                if (withWorkGroup != withNewApps) shouldPersist = true
+                val pruned = pruneEmptyContainers(withWorkGroup)
+                if (pruned != withWorkGroup) shouldPersist = true
                 pruned
             }
             if (shouldPersist) {
@@ -508,6 +527,62 @@ class LauncherController private constructor(private val appContext: Application
         _uiState.update { state ->
             val next = if (state.expandedCategoryId == categoryId) null else categoryId
             state.copy(expandedCategoryId = next)
+        }
+    }
+
+    private fun applyWorkProfileAutoGrouping(state: LauncherUiState): LauncherUiState {
+        val workPkgs = state.installedApps
+            .filter { it.isWorkProfile }
+            .map { it.packageName }
+            .toSet()
+        if (workPkgs.isEmpty()) return state
+        return when (state.workAutoGroupStatus) {
+            "none" -> {
+                val preSnapshot = buildMap {
+                    workPkgs.forEach { pkg ->
+                        put(pkg, state.assignments[pkg] ?: "__loose__")
+                    }
+                }
+                val updatedCategories = if (state.categories.any { it.id == "work" }) {
+                    state.categories
+                } else {
+                    state.categories + AppCategory(
+                        id = "work",
+                        name = "Work",
+                        description = "Work profile applications"
+                    )
+                }
+                val updatedAssignments = state.assignments.toMutableMap().apply {
+                    workPkgs.forEach { put(it, "work") }
+                }
+                state.copy(
+                    categories = updatedCategories,
+                    assignments = updatedAssignments,
+                    workAutoGroupStatus = "pending",
+                    workPreGroupAssignments = preSnapshot
+                )
+            }
+            "confirmed" -> {
+                val unassignedWork = workPkgs.filter { it !in state.assignments }
+                if (unassignedWork.isEmpty()) return state
+                val updatedCategories = if (state.categories.any { it.id == "work" }) {
+                    state.categories
+                } else {
+                    state.categories + AppCategory(
+                        id = "work",
+                        name = "Work",
+                        description = "Work profile applications"
+                    )
+                }
+                val updatedAssignments = state.assignments.toMutableMap().apply {
+                    unassignedWork.forEach { put(it, "work") }
+                }
+                state.copy(
+                    categories = updatedCategories,
+                    assignments = updatedAssignments
+                )
+            }
+            else -> state
         }
     }
 
@@ -1540,7 +1615,68 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setWorkProfileMode(mode: WorkProfileDisplayMode) {
-        _uiState.update { it.copy(workProfileMode = mode) }
+        val asFolder = mode == WorkProfileDisplayMode.FOLDER
+        _uiState.update { it.copy(workProfileMode = mode, workProfileInHvAsFolder = asFolder) }
+        persistCurrentState()
+    }
+
+    fun setWorkProfileInHvAsFolder(asFolder: Boolean) {
+        val mode = if (asFolder) WorkProfileDisplayMode.FOLDER else WorkProfileDisplayMode.TAB
+        _uiState.update { it.copy(workProfileInHvAsFolder = asFolder, workProfileMode = mode) }
+        persistCurrentState()
+    }
+
+    fun setWorkFirstInHvMode(workFirst: Boolean) {
+        _uiState.update { it.copy(workFirstInHvMode = workFirst) }
+        persistCurrentState()
+    }
+
+    fun confirmWorkAutoGroup() {
+        _uiState.update { state ->
+            state.copy(
+                workAutoGroupStatus = "confirmed",
+                workPreGroupAssignments = emptyMap()
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun revertWorkAutoGroup() {
+        _uiState.update { state ->
+            val updatedAssignments = state.assignments.toMutableMap()
+            if (state.workPreGroupAssignments.isNotEmpty()) {
+                state.workPreGroupAssignments.forEach { (pkg, prevCat) ->
+                    if (prevCat == "__loose__") {
+                        if (updatedAssignments[pkg] == "work") {
+                            updatedAssignments.remove(pkg)
+                        }
+                    } else {
+                        updatedAssignments[pkg] = prevCat
+                    }
+                }
+            } else {
+                val workPkgs = state.installedApps.filter { it.isWorkProfile }.map { it.packageName }.toSet()
+                workPkgs.forEach { pkg ->
+                    if (updatedAssignments[pkg] == "work") {
+                        updatedAssignments.remove(pkg)
+                    }
+                }
+            }
+            val workAppsLeftInWork = updatedAssignments.values.any { it == "work" }
+            val updatedCategories = if (workAppsLeftInWork) {
+                state.categories
+            } else {
+                state.categories.filterNot { it.id == "work" }
+            }
+            pruneEmptyContainers(
+                state.copy(
+                    categories = updatedCategories,
+                    assignments = updatedAssignments,
+                    workAutoGroupStatus = "reverted",
+                    workPreGroupAssignments = emptyMap()
+                )
+            )
+        }
         persistCurrentState()
     }
 
@@ -1817,6 +1953,10 @@ class LauncherController private constructor(private val appContext: Application
                         minimalMode = data.minimalMode,
                         enableBlurBehindOverlays = data.enableBlurBehindOverlays,
                         workProfileMode = data.workProfileMode,
+                        workProfileInHvAsFolder = data.workProfileInHvAsFolder,
+                        workFirstInHvMode = data.workFirstInHvMode,
+                        workAutoGroupStatus = data.workAutoGroupStatus,
+                        workPreGroupAssignments = data.workPreGroupAssignments,
                         spacingConfig = data.spacingConfig,
                         drawerFolders = data.drawerFolders,
                         clonedApps = data.clonedApps,
@@ -2033,6 +2173,10 @@ class LauncherController private constructor(private val appContext: Application
         surfaceConfig = s.surfaceConfig,
         showLayoutSwitchQuickSetting = s.showLayoutSwitchQuickSetting,
         workProfileMode = s.workProfileMode,
+        workProfileInHvAsFolder = s.workProfileInHvAsFolder,
+        workFirstInHvMode = s.workFirstInHvMode,
+        workAutoGroupStatus = s.workAutoGroupStatus,
+        workPreGroupAssignments = s.workPreGroupAssignments,
         spacingConfig = s.spacingConfig,
         drawerFolders = s.drawerFolders,
         categoryAppOrders = s.categoryAppOrders,

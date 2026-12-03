@@ -219,6 +219,8 @@ class SettingsActivity : ComponentActivity() {
                         onUpdateSurfaceConfig = controller::updateSurfaceConfig,
                         onToggleLayoutSwitchQuickSetting = controller::setShowLayoutSwitchQuickSetting,
                         onSelectWorkProfileMode = controller::setWorkProfileMode,
+                        onToggleWorkProfileInHvAsFolder = controller::setWorkProfileInHvAsFolder,
+                        onToggleWorkFirstInHvMode = controller::setWorkFirstInHvMode,
                         onUpdateHomeSpacing = controller::updateHomeSpacing,
                         onResetHomeSpacing = controller::resetHomeSpacing,
                         onUpdateFolderSpacing = controller::updateFolderSpacing,
