@@ -127,6 +127,7 @@ data class LauncherUiState(
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val clonedApps: List<ClonedAppEntry> = emptyList(),
     val lastSeenChangelogVersionCode: Int = 0,
     val currentVersionCode: Int = 43,
@@ -191,8 +192,12 @@ data class LauncherUiState(
             return dockPackages.mapNotNull { byPkg[it] }.take(maxDockApps)
         }
 
-    fun appsForCategory(categoryId: String): List<InstalledApp> =
-        visibleApps.filter { assignments[it.packageName] == categoryId }
+    fun appsForCategory(categoryId: String): List<InstalledApp> {
+        val raw = visibleApps.filter { assignments[it.packageName] == categoryId }
+        val customOrder = categoryAppOrders[categoryId] ?: return raw
+        val rank = customOrder.withIndex().associate { (i, pkg) -> pkg to i }
+        return raw.sortedWith(compareBy<InstalledApp> { rank[it.packageName] ?: Int.MAX_VALUE }.thenBy { it.label.lowercase() })
+    }
 
     fun tabCategoryGroups(): List<TabCategoryGroup> {
         val apps = visibleApps.sortedBy { it.label.lowercase() }
@@ -421,6 +426,7 @@ class LauncherController private constructor(private val appContext: Application
                     workProfileMode = saved.workProfileMode,
                     spacingConfig = saved.spacingConfig,
                     drawerFolders = saved.drawerFolders,
+                    categoryAppOrders = saved.categoryAppOrders,
                     clonedApps = saved.clonedApps,
                     lastSeenChangelogVersionCode = saved.lastSeenChangelogVersionCode,
                     currentVersionName = updater.currentVersionName(),
@@ -459,7 +465,7 @@ class LauncherController private constructor(private val appContext: Application
                     installedIconPacks = packs,
                     isDefaultLauncher = isDefault
                 )
-                if (state.autoAddNewAppsToHome && newlyInstalled.isNotEmpty()) {
+                val withNewApps = if (state.autoAddNewAppsToHome && newlyInstalled.isNotEmpty()) {
                     shouldPersist = true
                     addAppsBottomRightToTopLeftState(
                         state = updatedState,
@@ -469,6 +475,9 @@ class LauncherController private constructor(private val appContext: Application
                 } else {
                     updatedState
                 }
+                val pruned = pruneEmptyContainers(withNewApps)
+                if (pruned != withNewApps) shouldPersist = true
+                pruned
             }
             if (shouldPersist) {
                 persistCurrentState()
@@ -502,14 +511,54 @@ class LauncherController private constructor(private val appContext: Application
         }
     }
 
+    private fun pruneEmptyContainers(state: LauncherUiState): LauncherUiState {
+        if (state.installedApps.isEmpty()) return state
+        val visibleSet = state.visibleApps.map { it.packageName }.toSet()
+        val updatedDrawerFolders = state.drawerFolders.mapNotNull { folder ->
+            val rem = folder.packages.filter { it in visibleSet }.distinct()
+            if (rem.isEmpty()) null else folder.copy(packages = rem)
+        }
+        val updatedHomeFolders = state.homeFolders.mapNotNull { folder ->
+            val rem = folder.packages.filter { it in visibleSet }.distinct()
+            if (rem.isEmpty()) null else folder.copy(packages = rem)
+        }
+        val validCategoryIds = state.categories.map { it.id }.toSet()
+        val countsByCat = mutableMapOf<String, Int>()
+        state.assignments.forEach { (pkg, catId) ->
+            if (pkg in visibleSet && catId in validCategoryIds) {
+                countsByCat[catId] = (countsByCat[catId] ?: 0) + 1
+            }
+        }
+        val updatedCategories = state.categories.filter { cat ->
+            cat.id == "other" || (countsByCat[cat.id] ?: 0) > 0
+        }
+        val remainingCatIds = updatedCategories.map { it.id }.toSet()
+        val updatedAssignments = state.assignments.filterKeys { it in visibleSet }
+            .filterValues { it in remainingCatIds }
+        val updatedExpanded = if (state.expandedCategoryId != null && state.expandedCategoryId !in remainingCatIds) {
+            null
+        } else {
+            state.expandedCategoryId
+        }
+        return state.copy(
+            drawerFolders = updatedDrawerFolders,
+            homeFolders = updatedHomeFolders,
+            categories = updatedCategories,
+            assignments = updatedAssignments,
+            expandedCategoryId = updatedExpanded
+        )
+    }
+
     fun assignAppToCategory(packageName: String, categoryId: String) {
         _uiState.update { state ->
             val updated = state.assignments.toMutableMap().apply {
                 put(packageName, categoryId)
             }
-            state.copy(
-                assignments = updated,
-                hiddenPackages = state.hiddenPackages - packageName
+            pruneEmptyContainers(
+                state.copy(
+                    assignments = updated,
+                    hiddenPackages = state.hiddenPackages - packageName
+                )
             )
         }
         persistCurrentState()
@@ -530,9 +579,11 @@ class LauncherController private constructor(private val appContext: Application
             for (pkg in selectedPackages) {
                 updated[pkg] = categoryId
             }
-            state.copy(
-                assignments = updated,
-                hiddenPackages = state.hiddenPackages - selectedPackages
+            pruneEmptyContainers(
+                state.copy(
+                    assignments = updated,
+                    hiddenPackages = state.hiddenPackages - selectedPackages
+                )
             )
         }
         persistCurrentState()
@@ -548,9 +599,11 @@ class LauncherController private constructor(private val appContext: Application
             for (pkg in packageNames) {
                 updated[pkg] = categoryId
             }
-            state.copy(
-                assignments = updated,
-                hiddenPackages = state.hiddenPackages - packageNames
+            pruneEmptyContainers(
+                state.copy(
+                    assignments = updated,
+                    hiddenPackages = state.hiddenPackages - packageNames
+                )
             )
         }
         persistCurrentState()
@@ -566,7 +619,25 @@ class LauncherController private constructor(private val appContext: Application
             for (pkg in packageNames) {
                 updated.remove(pkg)
             }
-            state.copy(assignments = updated)
+            pruneEmptyContainers(state.copy(assignments = updated))
+        }
+        persistCurrentState()
+    }
+
+    fun reorderCategoryApps(categoryId: String, packageName: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val currentList = state.appsForCategory(categoryId).map { it.packageName }.toMutableList()
+            val fromIdx = currentList.indexOf(packageName)
+            if (fromIdx < 0) return@update state
+            val clamped = targetIndex.coerceIn(0, currentList.lastIndex)
+            if (fromIdx == clamped) return@update state
+            currentList.removeAt(fromIdx)
+            currentList.add(clamped, packageName)
+            state.copy(
+                categoryAppOrders = state.categoryAppOrders.toMutableMap().apply {
+                    put(categoryId, currentList)
+                }
+            )
         }
         persistCurrentState()
     }
@@ -731,9 +802,11 @@ class LauncherController private constructor(private val appContext: Application
 
     fun hideApp(packageName: String) {
         _uiState.update { state ->
-            state.copy(
-                hiddenPackages = state.hiddenPackages + packageName,
-                pinnedPackages = state.pinnedPackages - packageName
+            pruneEmptyContainers(
+                state.copy(
+                    hiddenPackages = state.hiddenPackages + packageName,
+                    pinnedPackages = state.pinnedPackages - packageName
+                )
             )
         }
         persistCurrentState()
@@ -1208,6 +1281,27 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
+    fun reorderHomeFolderApps(folderId: String, packageName: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val updated = state.homeFolders.map { folder ->
+                if (folder.id == folderId) {
+                    val list = folder.packages.toMutableList()
+                    val fromIdx = list.indexOf(packageName)
+                    if (fromIdx < 0) return@map folder
+                    val clamped = targetIndex.coerceIn(0, list.lastIndex)
+                    if (fromIdx == clamped) return@map folder
+                    list.removeAt(fromIdx)
+                    list.add(clamped, packageName)
+                    folder.copy(packages = list)
+                } else {
+                    folder
+                }
+            }
+            state.copy(homeFolders = updated)
+        }
+        persistCurrentState()
+    }
+
     fun renameHomeFolder(folderId: String, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty()) return
@@ -1509,10 +1603,14 @@ class LauncherController private constructor(private val appContext: Application
         val folder = DrawerFolderItem(
             id = "df_${UUID.randomUUID().toString().take(8)}",
             name = clean,
-            packages = packages.toList()
+            packages = packages.toList().distinct()
         )
         _uiState.update { state ->
-            state.copy(drawerFolders = state.drawerFolders + folder)
+            val cleanedExisting = state.drawerFolders.mapNotNull { existing ->
+                val rem = existing.packages.filterNot { it in packages }
+                if (rem.isEmpty()) null else existing.copy(packages = rem)
+            }
+            state.copy(drawerFolders = cleanedExisting + folder)
         }
         persistCurrentState()
     }
@@ -1541,11 +1639,12 @@ class LauncherController private constructor(private val appContext: Application
         if (packages.isEmpty()) return
         _uiState.update { state ->
             state.copy(
-                drawerFolders = state.drawerFolders.map { folder ->
+                drawerFolders = state.drawerFolders.mapNotNull { folder ->
                     if (folder.id == folderId) {
                         folder.copy(packages = (folder.packages + packages).distinct())
                     } else {
-                        folder
+                        val rem = folder.packages.filterNot { it in packages }
+                        if (rem.isEmpty()) null else folder.copy(packages = rem)
                     }
                 }
             )
@@ -1555,15 +1654,36 @@ class LauncherController private constructor(private val appContext: Application
 
     fun removeAppFromDrawerFolder(folderId: String, packageName: String) {
         _uiState.update { state ->
-            state.copy(
-                drawerFolders = state.drawerFolders.map { folder ->
-                    if (folder.id == folderId) {
-                        folder.copy(packages = folder.packages.filterNot { it == packageName })
-                    } else {
-                        folder
-                    }
+            val updated = state.drawerFolders.mapNotNull { folder ->
+                if (folder.id == folderId) {
+                    val rem = folder.packages.filterNot { it == packageName }
+                    if (rem.isEmpty()) null else folder.copy(packages = rem)
+                } else {
+                    folder
                 }
-            )
+            }
+            state.copy(drawerFolders = updated)
+        }
+        persistCurrentState()
+    }
+
+    fun reorderDrawerFolderApps(folderId: String, packageName: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val updated = state.drawerFolders.map { folder ->
+                if (folder.id == folderId) {
+                    val list = folder.packages.toMutableList()
+                    val fromIdx = list.indexOf(packageName)
+                    if (fromIdx < 0) return@map folder
+                    val clamped = targetIndex.coerceIn(0, list.lastIndex)
+                    if (fromIdx == clamped) return@map folder
+                    list.removeAt(fromIdx)
+                    list.add(clamped, packageName)
+                    folder.copy(packages = list)
+                } else {
+                    folder
+                }
+            }
+            state.copy(drawerFolders = updated)
         }
         persistCurrentState()
     }
@@ -1915,6 +2035,7 @@ class LauncherController private constructor(private val appContext: Application
         workProfileMode = s.workProfileMode,
         spacingConfig = s.spacingConfig,
         drawerFolders = s.drawerFolders,
+        categoryAppOrders = s.categoryAppOrders,
         clonedApps = s.clonedApps,
         lastSeenChangelogVersionCode = s.lastSeenChangelogVersionCode
     )

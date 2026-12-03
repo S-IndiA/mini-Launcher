@@ -321,6 +321,7 @@ data class LauncherStateData(
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val clonedApps: List<ClonedAppEntry> = emptyList(),
     val lastSeenChangelogVersionCode: Int = 0
 )

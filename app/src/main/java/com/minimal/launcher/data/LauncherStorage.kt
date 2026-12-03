@@ -70,6 +70,7 @@ class LauncherStorage(context: Context) {
         val workProfileMode = WorkProfileDisplayMode.fromId(prefs.getString(KEY_WORK_PROFILE_MODE, null))
         val spacingConfig = parseSpacingConfig(prefs.getString(KEY_SPACING_CONFIG, null))
         val drawerFolders = parseDrawerFolders(prefs.getString(KEY_DRAWER_FOLDERS, null))
+        val categoryAppOrders = parseStringListMap(prefs.getString(KEY_CATEGORY_APP_ORDERS, null))
         val clonedApps = parseClonedApps(prefs.getString(KEY_CLONED_APPS, null))
         val lastSeenChangelogVersionCode = prefs.getInt(KEY_LAST_SEEN_CHANGELOG_CODE, 0)
 
@@ -140,6 +141,7 @@ class LauncherStorage(context: Context) {
             workProfileMode = workProfileMode,
             spacingConfig = spacingConfig,
             drawerFolders = drawerFolders,
+            categoryAppOrders = categoryAppOrders,
             clonedApps = clonedApps,
             lastSeenChangelogVersionCode = lastSeenChangelogVersionCode
         )
@@ -197,6 +199,7 @@ class LauncherStorage(context: Context) {
             .putString(KEY_WORK_PROFILE_MODE, state.workProfileMode.id)
             .putString(KEY_SPACING_CONFIG, serializeSpacingConfig(state.spacingConfig))
             .putString(KEY_DRAWER_FOLDERS, serializeDrawerFolders(state.drawerFolders))
+            .putString(KEY_CATEGORY_APP_ORDERS, serializeStringListMap(state.categoryAppOrders))
             .putString(KEY_CLONED_APPS, serializeClonedApps(state.clonedApps.take(MAX_CLONES)))
             .putInt(KEY_LAST_SEEN_CHANGELOG_CODE, state.lastSeenChangelogVersionCode)
             .putString(KEY_CATEGORIES, serializeCategories(state.categories))
@@ -549,6 +552,34 @@ class LauncherStorage(context: Context) {
         return array.toString()
     }
 
+    private fun parseStringListMap(raw: String?): Map<String, List<String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val arr = obj.optJSONArray(key) ?: continue
+                    val list = buildList {
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                        }
+                    }
+                    if (list.isNotEmpty()) put(key, list)
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun serializeStringListMap(map: Map<String, List<String>>): String {
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, JSONArray(v)) }
+        return obj.toString()
+    }
+
     private fun parseClonedApps(raw: String?): List<ClonedAppEntry> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -666,6 +697,7 @@ class LauncherStorage(context: Context) {
         private const val KEY_WORK_PROFILE_MODE = "work_profile_mode"
         private const val KEY_SPACING_CONFIG = "spacing_config"
         private const val KEY_DRAWER_FOLDERS = "drawer_folders"
+        private const val KEY_CATEGORY_APP_ORDERS = "category_app_orders"
         private const val KEY_CLONED_APPS = "cloned_apps"
         private const val KEY_LAST_SEEN_CHANGELOG_CODE = "last_seen_changelog_code"
         private const val KEY_HOME_PAGE_COUNT = "home_page_count"

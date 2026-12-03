@@ -288,6 +288,7 @@ fun HomeScreen(
     onMoveHomeFolderPosition: (String, Int, Float, Float) -> Unit = { _, _, _, _ -> },
     onRenameHomeFolder: (String, String) -> Unit = { _, _ -> },
     onSetHomeFolderStyle: (String, HomeFolderStyle) -> Unit = { _, _ -> },
+    onReorderHomeFolderApps: (String, String, Int) -> Unit = { _, _, _ -> },
     onDeleteHomeFolder: (String) -> Unit = {},
     onToggleDockApp: (String) -> Unit = {},
     onAddAppsToDock: (Set<String>) -> Unit = {},
@@ -336,6 +337,7 @@ fun HomeScreen(
     val homeFolderBounds = remember { mutableStateMapOf<String, Rect>() }
     val widgetRootBounds = remember { mutableStateMapOf<Int, Rect>() }
     var openHomeFolderCardBounds by remember { mutableStateOf<Rect?>(null) }
+    val openHomeFolderSlotBounds = remember { mutableStateMapOf<Int, Rect>() }
     var createHomeFolderDropBounds by remember { mutableStateOf<Rect?>(null) }
     var removeHomeDropBounds by remember { mutableStateOf<Rect?>(null) }
     var dockDropBounds by remember { mutableStateOf<Rect?>(null) }
@@ -384,9 +386,7 @@ fun HomeScreen(
     }
     val isHidingOpenFolderForDrag = openedHomeFolder != null && activeHomeDrag?.let { drag ->
         val cardBounds = openHomeFolderCardBounds
-        val movedOutside = cardBounds != null && !cardBounds.contains(drag.pointerInRoot)
-        val movedFar = (drag.pointerInRoot - drag.startInRoot).getDistance() > 90f
-        movedOutside || movedFar
+        cardBounds != null && !cardBounds.contains(drag.pointerInRoot)
     } == true
 
     BackHandler(enabled = openedHomeFolder != null || isHomeSelectionMode || activeWidgetResizeId != null || editingWidgets || arrangingApps) {
@@ -430,6 +430,19 @@ fun HomeScreen(
             startInRoot = ext.pointerInRoot,
             pointerInRoot = ext.pointerInRoot
         )
+    }
+
+    val hoveredOpenFolderSlotIdx: Int? = if (openedHomeFolder != null && !isHidingOpenFolderForDrag) {
+        effectiveHomeDrag?.takeIf { it.fromFolderId == openedHomeFolder.id }?.let { drag ->
+            if (openHomeFolderSlotBounds.isEmpty()) null
+            else openHomeFolderSlotBounds.entries.minByOrNull { (_, rect) ->
+                val dx = rect.center.x - drag.pointerInRoot.x
+                val dy = rect.center.y - drag.pointerInRoot.y
+                dx * dx + dy * dy
+            }?.key
+        }
+    } else {
+        null
     }
 
     val hoveredHomeFolderId: String? = effectiveHomeDrag?.let { drag ->
@@ -641,7 +654,11 @@ fun HomeScreen(
             }
 
             drag.fromFolderId != null && !isHidingOpenFolderForDrag -> {
-                // Released without dragging outside the folder overlay; keep inside folder.
+                val leadPkg = drag.leadApp?.packageName
+                val targetSlot = hoveredOpenFolderSlotIdx
+                if (leadPkg != null && targetSlot != null) {
+                    onReorderHomeFolderApps(drag.fromFolderId, leadPkg, targetSlot)
+                }
             }
 
             drag.sourcePage >= 0 && currentPage == drag.sourcePage && pageCount > 1 && gBounds != null &&
@@ -1997,6 +2014,9 @@ fun HomeScreen(
                 containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
                 gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
                 iconLabelGapDp = uiState.spacingConfig.folder.iconLabelGapDp.dp,
+                hoveredSlotIndex = hoveredOpenFolderSlotIdx,
+                draggedPackageName = if (!isHidingOpenFolderForDrag) effectiveHomeDrag?.leadApp?.packageName else null,
+                onSlotBoundsChanged = { idx, rect -> openHomeFolderSlotBounds[idx] = rect },
                 selectedPackages = selectedHomePackages,
                 isSelectionMode = isHomeSelectionMode,
                 hiddenForDrag = isHidingOpenFolderForDrag,
@@ -2604,7 +2624,7 @@ fun HomeScreen(
                 }
                 HomeMenuRow(
                     icon = Icons.Outlined.DeleteOutline,
-                    label = "Ungroup category (keep apps on Home)",
+                    label = "Delete Folder/Category",
                     onClick = {
                         selectedHomeFolderForMenu = null
                         onDeleteHomeFolder(folder.id)
@@ -3329,6 +3349,9 @@ private fun OpenedHomeFolderOverlay(
     containerPaddingDp: Dp = 20.dp,
     gridSpacingDp: Dp = 8.dp,
     iconLabelGapDp: Dp = 6.dp,
+    hoveredSlotIndex: Int? = null,
+    draggedPackageName: String? = null,
+    onSlotBoundsChanged: (Int, Rect) -> Unit = { _, _ -> },
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
     hiddenForDrag: Boolean,
@@ -3389,13 +3412,15 @@ private fun OpenedHomeFolderOverlay(
         ) {
             Spacer(modifier = Modifier.weight(0.55f))
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .padding(horizontal = 4.dp, vertical = 12.dp)
             ) {
+                FolderAddAppsButton(
+                    onClick = onAddAppsToFolder,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
                 Text(
                     text = folder.name,
                     style = MaterialTheme.typography.headlineLarge.copy(
@@ -3406,6 +3431,7 @@ private fun OpenedHomeFolderOverlay(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .align(Alignment.Center)
                         .combinedClickable(
                             onClick = {},
                             onLongClick = {
@@ -3413,10 +3439,8 @@ private fun OpenedHomeFolderOverlay(
                                 onLongClickTitle()
                             }
                         )
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .padding(horizontal = 44.dp, vertical = 4.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                FolderAddAppsButton(onClick = onAddAppsToFolder)
             }
 
             // Immersive palm-reachable zone: apps anchor toward the bottom thumb reach area.
@@ -3438,21 +3462,36 @@ private fun OpenedHomeFolderOverlay(
                         .padding(top = 8.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom)
                 ) {
-                    items(apps.chunked(columns)) { rowApps ->
+                    val rowsChunked = apps.chunked(columns)
+                    items(rowsChunked.size) { rowIdx ->
+                        val rowApps = rowsChunked[rowIdx]
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(gridSpacingDp)
                         ) {
                             for (i in 0 until columns) {
                                 val app = rowApps.getOrNull(i)
+                                val slotIdx = rowIdx * columns + i
                                 if (app != null) {
                                     var originInRoot by remember { mutableStateOf(Offset.Zero) }
                                     val isSelected = app.packageName in selectedPackages
+                                    val isHoveredTarget = hoveredSlotIndex == slotIdx && draggedPackageName != app.packageName
                                     val currentAppSelected by rememberUpdatedState(isSelected)
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .onGloballyPositioned { originInRoot = it.positionInRoot() }
+                                            .onGloballyPositioned { coords ->
+                                                originInRoot = coords.positionInRoot()
+                                                onSlotBoundsChanged(slotIdx, coords.boundsInRoot())
+                                            }
+                                            .then(
+                                                if (isHoveredTarget) {
+                                                    Modifier.border(1.5.dp, AccentWhite, RoundedCornerShape(14.dp))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .alpha(if (draggedPackageName == app.packageName) 0.35f else 1f)
                                             .pointerInput(app.packageName) {
                                                 awaitEachGesture {
                                                     val down = awaitFirstDown(requireUnconsumed = false)
