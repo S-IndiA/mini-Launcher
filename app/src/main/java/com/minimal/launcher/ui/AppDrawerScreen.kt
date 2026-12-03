@@ -147,6 +147,7 @@ import com.minimal.launcher.ui.components.DragGhostPill
 import com.minimal.launcher.ui.components.FolderAddAppsButton
 import com.minimal.launcher.ui.components.FolderAddAppsDialog
 import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.LayoutModeIcon
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
@@ -157,6 +158,8 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -753,9 +756,9 @@ fun AppDrawerScreen(
                                 ),
                                 shape = CircleShape,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = SurfaceDark,
-                                    unfocusedContainerColor = SurfaceDark,
-                                    focusedBorderColor = HairlineBorder,
+                                    focusedContainerColor = resolveComponentContainerColor(),
+                                    unfocusedContainerColor = resolveComponentContainerColor(),
+                                    focusedBorderColor = AccentWhite,
                                     unfocusedBorderColor = HairlineBorder,
                                     focusedTextColor = TextPrimary,
                                     unfocusedTextColor = TextPrimary
@@ -785,23 +788,24 @@ fun AppDrawerScreen(
                                 )
                             }
 
-                            Surface(
-                                onClick = onCycleDrawerStyle,
-                                shape = CircleShape,
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Text(
-                                    text = when (uiState.drawerStyle) {
-                                        AppDrawerStyle.VERTICAL_GRID -> "Vert"
-                                        AppDrawerStyle.HORIZONTAL_GRID -> "Horiz"
-                                        AppDrawerStyle.FOLDERS -> "Cat"
-                                        AppDrawerStyle.TAB -> "Tab"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AccentWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                            if (uiState.showLayoutSwitchQuickSetting) {
+                                Surface(
+                                    onClick = onCycleDrawerStyle,
+                                    shape = CircleShape,
+                                    color = resolveComponentContainerColor(),
+                                    border = resolveComponentBorder()
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LayoutModeIcon(
+                                            style = uiState.drawerStyle,
+                                            tint = AccentWhite,
+                                            size = 18.dp
+                                        )
+                                    }
+                                }
                             }
 
                             IconButton(onClick = onOpenSettings) {

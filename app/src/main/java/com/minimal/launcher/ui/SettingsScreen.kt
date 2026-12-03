@@ -87,6 +87,9 @@ import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.ChangelogCatalog
+import com.minimal.launcher.data.ComponentBorderStyle
+import com.minimal.launcher.data.ComponentSurfaceColor
+import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.DrawerSpacingConfig
 import com.minimal.launcher.data.FolderSortMode
@@ -101,6 +104,7 @@ import com.minimal.launcher.data.WorkProfileDisplayMode
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.LayoutModeIcon
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
@@ -110,6 +114,8 @@ import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 
 enum class SettingsSubMenu(val id: String, val title: String) {
     ROOT("root", "Launcher Settings"),
@@ -186,6 +192,8 @@ fun SettingsScreen(
     onSetGestureAppTarget: (String, String?) -> Unit = { _, _ -> },
     onToggleMinimalMode: (Boolean) -> Unit = {},
     onToggleBlurBehindOverlays: (Boolean) -> Unit = {},
+    onUpdateSurfaceConfig: ((ComponentSurfaceConfig) -> ComponentSurfaceConfig) -> Unit = {},
+    onToggleLayoutSwitchQuickSetting: (Boolean) -> Unit = {},
     onSelectWorkProfileMode: (WorkProfileDisplayMode) -> Unit = {},
     onUpdateHomeSpacing: ((HomeSpacingConfig) -> HomeSpacingConfig) -> Unit = {},
     onResetHomeSpacing: () -> Unit = {},
@@ -775,11 +783,90 @@ fun SettingsScreen(
                         }
                         item {
                             SettingToggleCard(
-                                title = "Blur behind Drawer & Folders",
+                                title = "Blur behind Drawer, Panels & Folders",
                                 subtitle = "Blur background behind overlays (uses translucent scrim on older Android)",
-                                checked = uiState.enableBlurBehindOverlays,
+                                checked = uiState.surfaceConfig.blurEnabled,
                                 onCheckedChange = onToggleBlurBehindOverlays
                             )
+                        }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("Component Surface Style", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "Applies uniformly across Dock, Add Widgets sheet, cards, and folders",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        ComponentSurfaceColor.entries.forEach { preset ->
+                                            val selected = uiState.surfaceConfig.colorPreset == preset
+                                            Surface(
+                                                onClick = { onUpdateSurfaceConfig { it.copy(colorPreset = preset) } },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = preset.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Component transparency", style = MaterialTheme.typography.bodyMedium)
+                                        Text("${uiState.surfaceConfig.transparencyPercent}%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                                    }
+                                    Slider(
+                                        value = uiState.surfaceConfig.transparencyPercent.toFloat(),
+                                        onValueChange = { v -> onUpdateSurfaceConfig { it.copy(transparencyPercent = v.roundToInt()) } },
+                                        valueRange = 0f..92f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = AccentWhite,
+                                            activeTrackColor = AccentWhite,
+                                            inactiveTrackColor = HairlineBorder
+                                        )
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        ComponentBorderStyle.entries.forEach { borderOpt ->
+                                            val selected = uiState.surfaceConfig.borderStyle == borderOpt
+                                            Surface(
+                                                onClick = { onUpdateSurfaceConfig { it.copy(borderStyle = borderOpt) } },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = borderOpt.title,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.padding(vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item {
                             SpacingSectionCard(
@@ -1013,12 +1100,22 @@ fun SettingsScreen(
                                                         border = BorderStroke(1.dp, HairlineBorder),
                                                         modifier = Modifier.weight(1f)
                                                     ) {
-                                                        Text(
-                                                            text = style.title,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = if (selected) PureBlack else TextPrimary,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                                                        )
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            LayoutModeIcon(
+                                                                style = style,
+                                                                tint = if (selected) PureBlack else AccentWhite,
+                                                                size = 16.dp
+                                                            )
+                                                            Text(
+                                                                text = style.title,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                color = if (selected) PureBlack else TextPrimary
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1026,6 +1123,14 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Layout Switch Quick Setting",
+                                subtitle = "Show layout toggle icon (H / V / Folder / Tab) in the App Drawer header",
+                                checked = uiState.showLayoutSwitchQuickSetting,
+                                onCheckedChange = onToggleLayoutSwitchQuickSetting
+                            )
                         }
                         if (uiState.drawerStyle != AppDrawerStyle.FOLDERS) {
                             item {
@@ -2142,8 +2247,8 @@ private fun IconSizeSliderCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SurfaceDark,
-        border = BorderStroke(1.dp, HairlineBorder)
+        color = resolveComponentContainerColor(),
+        border = resolveComponentBorder()
     ) {
         Column(
             modifier = Modifier
@@ -2273,8 +2378,8 @@ private fun SubMenuCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = SurfaceDark,
-        border = BorderStroke(1.dp, HairlineBorder)
+        color = resolveComponentContainerColor(),
+        border = resolveComponentBorder()
     ) {
         Row(
             modifier = Modifier
@@ -2321,8 +2426,8 @@ private fun SettingToggleCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SurfaceDark,
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = resolveComponentContainerColor(),
+        border = resolveComponentBorder(),
         modifier = Modifier.clickable { onCheckedChange(!checked) }
     ) {
         Row(
@@ -2450,8 +2555,8 @@ private fun GridDimensionInputCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SurfaceDark,
-        border = BorderStroke(1.dp, HairlineBorder)
+        color = resolveComponentContainerColor(),
+        border = resolveComponentBorder()
     ) {
         Column(
             modifier = Modifier
@@ -2584,8 +2689,8 @@ private fun SpacingSectionCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SurfaceDark,
-        border = BorderStroke(1.dp, HairlineBorder)
+        color = resolveComponentContainerColor(),
+        border = resolveComponentBorder()
     ) {
         Column(
             modifier = Modifier

@@ -187,7 +187,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            MinimalLauncherTheme(themeMode = uiState.themeMode) {
+            MinimalLauncherTheme(
+                themeMode = uiState.themeMode,
+                surfaceConfig = uiState.surfaceConfig
+            ) {
 
                 LaunchedEffect(pendingWidgetPicker) {
                     if (pendingWidgetPicker && viewModel.consumeAddWidgetRequest()) {

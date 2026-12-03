@@ -1,0 +1,124 @@
+package com.minimal.launcher.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.ui.theme.AccentWhite
+
+/**
+ * Renders distinct layout switcher icons for each drawer layout mode:
+ * - Category: standard folder silhouette
+ * - Tabs: sticky folder icon with a top-right bookmark ribbon accent
+ * - Horizontal: clean stylized 'H'
+ * - Vertical: clean stylized 'V'
+ */
+@Composable
+fun LayoutModeIcon(
+    style: AppDrawerStyle,
+    tint: Color = AccentWhite,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val strokeWidth = (minOf(w, h) * 0.11f).coerceAtLeast(1.8f)
+
+        when (style) {
+            AppDrawerStyle.FOLDERS -> {
+                val folderPath = Path().apply {
+                    moveTo(w * 0.12f, h * 0.24f)
+                    lineTo(w * 0.40f, h * 0.24f)
+                    lineTo(w * 0.50f, h * 0.34f)
+                    lineTo(w * 0.88f, h * 0.34f)
+                    lineTo(w * 0.88f, h * 0.80f)
+                    lineTo(w * 0.12f, h * 0.80f)
+                    close()
+                }
+                drawPath(
+                    path = folderPath,
+                    color = tint,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            AppDrawerStyle.TAB -> {
+                val folderPath = Path().apply {
+                    moveTo(w * 0.10f, h * 0.26f)
+                    lineTo(w * 0.38f, h * 0.26f)
+                    lineTo(w * 0.48f, h * 0.35f)
+                    lineTo(w * 0.86f, h * 0.35f)
+                    lineTo(w * 0.86f, h * 0.82f)
+                    lineTo(w * 0.10f, h * 0.82f)
+                    close()
+                }
+                drawPath(
+                    path = folderPath,
+                    color = tint,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                // Top-right sticky bookmark ribbon accent
+                val ribbon = Path().apply {
+                    moveTo(w * 0.62f, h * 0.16f)
+                    lineTo(w * 0.82f, h * 0.16f)
+                    lineTo(w * 0.82f, h * 0.52f)
+                    lineTo(w * 0.72f, h * 0.43f)
+                    lineTo(w * 0.62f, h * 0.52f)
+                    close()
+                }
+                drawPath(path = ribbon, color = tint)
+            }
+
+            AppDrawerStyle.HORIZONTAL_GRID -> {
+                // Stylized 'H' for Horizontal Grid
+                val xL = w * 0.26f
+                val xR = w * 0.74f
+                val yT = h * 0.20f
+                val yB = h * 0.80f
+                val yM = h * 0.50f
+                val sw = strokeWidth * 1.15f
+                drawLine(tint, Offset(xL, yT), Offset(xL, yB), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(xR, yT), Offset(xR, yB), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(xL, yM), Offset(xR, yM), strokeWidth = sw, cap = StrokeCap.Round)
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.35f),
+                    topLeft = Offset(w * 0.10f, h * 0.10f),
+                    size = Size(w * 0.80f, h * 0.80f),
+                    cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
+                    style = Stroke(width = strokeWidth * 0.65f)
+                )
+            }
+
+            AppDrawerStyle.VERTICAL_GRID -> {
+                // Stylized 'V' for Vertical Grid
+                val xL = w * 0.26f
+                val xR = w * 0.74f
+                val xM = w * 0.50f
+                val yT = h * 0.22f
+                val yB = h * 0.78f
+                val sw = strokeWidth * 1.15f
+                drawLine(tint, Offset(xL, yT), Offset(xM, yB), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(xR, yT), Offset(xM, yB), strokeWidth = sw, cap = StrokeCap.Round)
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.35f),
+                    topLeft = Offset(w * 0.10f, h * 0.10f),
+                    size = Size(w * 0.80f, h * 0.80f),
+                    cornerRadius = CornerRadius(w * 0.20f, h * 0.20f),
+                    style = Stroke(width = strokeWidth * 0.65f)
+                )
+            }
+        }
+    }
+}

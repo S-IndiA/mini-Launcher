@@ -65,6 +65,8 @@ class LauncherStorage(context: Context) {
             ?: if (useDrawerFolders) AppDrawerStyle.FOLDERS else AppDrawerStyle.VERTICAL_GRID
         val minimalMode = prefs.getBoolean(KEY_MINIMAL_MODE, false)
         val enableBlurBehindOverlays = prefs.getBoolean(KEY_ENABLE_BLUR_OVERLAYS, true)
+        val surfaceConfig = parseSurfaceConfig(prefs.getString(KEY_SURFACE_CONFIG, null))
+        val showLayoutSwitchQuickSetting = prefs.getBoolean(KEY_SHOW_LAYOUT_QUICK_SWITCH, true)
         val workProfileMode = WorkProfileDisplayMode.fromId(prefs.getString(KEY_WORK_PROFILE_MODE, null))
         val spacingConfig = parseSpacingConfig(prefs.getString(KEY_SPACING_CONFIG, null))
         val drawerFolders = parseDrawerFolders(prefs.getString(KEY_DRAWER_FOLDERS, null))
@@ -133,6 +135,8 @@ class LauncherStorage(context: Context) {
             useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
             minimalMode = minimalMode,
             enableBlurBehindOverlays = enableBlurBehindOverlays,
+            surfaceConfig = surfaceConfig,
+            showLayoutSwitchQuickSetting = showLayoutSwitchQuickSetting,
             workProfileMode = workProfileMode,
             spacingConfig = spacingConfig,
             drawerFolders = drawerFolders,
@@ -188,6 +192,8 @@ class LauncherStorage(context: Context) {
             .putBoolean(KEY_USE_DRAWER_FOLDERS, state.drawerStyle == AppDrawerStyle.FOLDERS)
             .putBoolean(KEY_MINIMAL_MODE, state.minimalMode)
             .putBoolean(KEY_ENABLE_BLUR_OVERLAYS, state.enableBlurBehindOverlays)
+            .putString(KEY_SURFACE_CONFIG, serializeSurfaceConfig(state.surfaceConfig))
+            .putBoolean(KEY_SHOW_LAYOUT_QUICK_SWITCH, state.showLayoutSwitchQuickSetting)
             .putString(KEY_WORK_PROFILE_MODE, state.workProfileMode.id)
             .putString(KEY_SPACING_CONFIG, serializeSpacingConfig(state.spacingConfig))
             .putString(KEY_DRAWER_FOLDERS, serializeDrawerFolders(state.drawerFolders))
@@ -578,6 +584,30 @@ class LauncherStorage(context: Context) {
         return array.toString()
     }
 
+    private fun parseSurfaceConfig(raw: String?): ComponentSurfaceConfig {
+        if (raw.isNullOrBlank()) return ComponentSurfaceConfig()
+        return try {
+            val obj = JSONObject(raw)
+            ComponentSurfaceConfig(
+                colorPreset = ComponentSurfaceColor.fromId(obj.optString("color", null)),
+                transparencyPercent = obj.optInt("transparency", 18).coerceIn(0, 92),
+                blurEnabled = obj.optBoolean("blur", true),
+                borderStyle = ComponentBorderStyle.fromId(obj.optString("border", null))
+            )
+        } catch (_: Exception) {
+            ComponentSurfaceConfig()
+        }
+    }
+
+    private fun serializeSurfaceConfig(config: ComponentSurfaceConfig): String {
+        return JSONObject().apply {
+            put("color", config.colorPreset.id)
+            put("transparency", config.transparencyPercent.coerceIn(0, 92))
+            put("blur", config.blurEnabled)
+            put("border", config.borderStyle.id)
+        }.toString()
+    }
+
     fun getLastNotifiedVersion(): String? = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
 
     fun setLastNotifiedVersion(version: String) {
@@ -631,6 +661,8 @@ class LauncherStorage(context: Context) {
         private const val KEY_GESTURE_APP_TARGETS = "gesture_app_targets"
         private const val KEY_MINIMAL_MODE = "minimal_mode"
         private const val KEY_ENABLE_BLUR_OVERLAYS = "enable_blur_overlays"
+        private const val KEY_SURFACE_CONFIG = "component_surface_config"
+        private const val KEY_SHOW_LAYOUT_QUICK_SWITCH = "show_layout_quick_switch"
         private const val KEY_WORK_PROFILE_MODE = "work_profile_mode"
         private const val KEY_SPACING_CONFIG = "spacing_config"
         private const val KEY_DRAWER_FOLDERS = "drawer_folders"

@@ -59,6 +59,8 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 
 @Composable
 fun FolderAddAppsButton(
@@ -119,8 +121,8 @@ fun FolderAddAppsDialog(
                 // Top half immersive selector panel
                 Surface(
                     shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-                    color = SurfaceDark.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, HairlineBorder),
+                    color = resolveComponentContainerColor(alphaBoost = 0.08f),
+                    border = resolveComponentBorder(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight(0.56f)

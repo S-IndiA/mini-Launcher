@@ -160,6 +160,37 @@ enum class WorkProfileDisplayMode(val id: String, val title: String, val subtitl
     }
 }
 
+enum class ComponentSurfaceColor(val id: String, val title: String, val darkArgb: Long, val lightArgb: Long) {
+    CLASSIC("classic", "Classic", 0xFF0E0E0F, 0xFFFFFFFF),
+    SLATE("slate", "Slate", 0xFF181C24, 0xFFEAEEF5),
+    CARBON("carbon", "Carbon", 0xFF141416, 0xFFF0F0F3),
+    DEEP_BLUE("deep_blue", "Deep Tint", 0xFF0D1726, 0xFFE6EEFA),
+    PURE_MONO("pure_mono", "High Contrast", 0xFF050507, 0xFFFAFAFC);
+
+    companion object {
+        fun fromId(id: String?): ComponentSurfaceColor =
+            entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+enum class ComponentBorderStyle(val id: String, val title: String, val widthDp: Float) {
+    HAIRLINE("hairline", "Hairline", 1f),
+    ACCENT("accent", "Accent", 1.5f),
+    NONE("none", "None", 0f);
+
+    companion object {
+        fun fromId(id: String?): ComponentBorderStyle =
+            entries.firstOrNull { it.id == id } ?: HAIRLINE
+    }
+}
+
+data class ComponentSurfaceConfig(
+    val colorPreset: ComponentSurfaceColor = ComponentSurfaceColor.CLASSIC,
+    val transparencyPercent: Int = 18,
+    val blurEnabled: Boolean = true,
+    val borderStyle: ComponentBorderStyle = ComponentBorderStyle.HAIRLINE
+)
+
 data class HomeSpacingConfig(
     val horizontalMarginDp: Int = 16,
     val verticalMarginDp: Int = 12,
@@ -285,6 +316,8 @@ data class LauncherStateData(
     val useDrawerFolders: Boolean = false,
     val minimalMode: Boolean = false,
     val enableBlurBehindOverlays: Boolean = true,
+    val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
+    val showLayoutSwitchQuickSetting: Boolean = true,
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),

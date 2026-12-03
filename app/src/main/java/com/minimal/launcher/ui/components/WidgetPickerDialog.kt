@@ -68,12 +68,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.LocalComponentSurfaceConfig
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 
 private data class WidgetEntry(
     val info: AppWidgetProviderInfo,
@@ -117,7 +120,9 @@ fun WidgetPickerDialog(
             return cols to rows
         }
 
-        manager.installedProviders
+        val providers = runCatching { manager.installedProviders }.getOrDefault(emptyList())
+        providers
+            .filter { it?.provider != null }
             .groupBy { it.provider.packageName }
             .map { (pkg, pkgProviders) ->
                 val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
@@ -175,9 +180,13 @@ fun WidgetPickerDialog(
             decorFitsSystemWindows = false
         )
     ) {
+        val surfaceColor = resolveComponentContainerColor(alphaBoost = 0.08f)
+        val surfaceBorder = resolveComponentBorder()
+        val cardColor = resolveComponentContainerColor()
+        val badgeBorder = surfaceBorder ?: BorderStroke(1.dp, HairlineBorder)
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = PureBlack
+            color = surfaceColor
         ) {
             Column(
                 modifier = Modifier
@@ -234,9 +243,9 @@ fun WidgetPickerDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceDark,
-                        unfocusedContainerColor = SurfaceDark,
-                        focusedBorderColor = HairlineBorder,
+                        focusedContainerColor = cardColor,
+                        unfocusedContainerColor = cardColor,
+                        focusedBorderColor = AccentWhite,
                         unfocusedBorderColor = HairlineBorder,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
@@ -266,8 +275,8 @@ fun WidgetPickerDialog(
                             val expanded = forceExpanded || group.packageName !in collapsedPackages
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
+                                color = cardColor,
+                                border = surfaceBorder
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
@@ -340,7 +349,7 @@ fun WidgetPickerDialog(
                                                     Surface(
                                                         shape = RoundedCornerShape(6.dp),
                                                         color = PureBlack,
-                                                        border = BorderStroke(1.dp, HairlineBorder)
+                                                        border = badgeBorder
                                                     ) {
                                                         Text(
                                                             text = "${entry.colSpan}×${entry.rowSpan}",

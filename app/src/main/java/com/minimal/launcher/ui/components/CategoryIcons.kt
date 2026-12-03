@@ -57,9 +57,25 @@ object CategoryIcons {
             "education" -> Icons.Outlined.MenuBook
             "entertainment" -> Icons.Outlined.SportsEsports
             "utilities" -> Icons.Outlined.Build
+            "work", "__work_profile_folder__" -> Icons.Outlined.WorkOutline
             "other" -> Icons.Outlined.MoreHoriz
+            else -> folderIconFor(category.id, category.name)
+        }
+    }
+
+    fun folderIconFor(id: String, name: String): ImageVector {
+        val lower = "${id.lowercase()} ${name.lowercase()}"
+        return when {
+            lower.contains("work") -> Icons.Outlined.WorkOutline
+            lower.contains("game") || lower.contains("play") -> Icons.Outlined.SportsEsports
+            lower.contains("music") || lower.contains("audio") -> Icons.Outlined.MusicNote
+            lower.contains("shop") || lower.contains("store") -> Icons.Outlined.ShoppingBag
+            lower.contains("bank") || lower.contains("finance") -> Icons.Outlined.AccountBalance
+            lower.contains("chat") || lower.contains("msg") -> Icons.Outlined.ChatBubbleOutline
+            lower.contains("photo") || lower.contains("cam") -> Icons.Outlined.PhotoCamera
+            lower.contains("fav") || lower.contains("star") -> Icons.Outlined.StarOutline
             else -> {
-                val idx = abs(category.id.hashCode()) % customPool.size
+                val idx = abs(id.hashCode()) % customPool.size
                 customPool[idx]
             }
         }

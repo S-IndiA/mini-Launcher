@@ -158,7 +158,10 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
 
-            MinimalLauncherTheme(themeMode = uiState.themeMode) {
+            MinimalLauncherTheme(
+                themeMode = uiState.themeMode,
+                surfaceConfig = uiState.surfaceConfig
+            ) {
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
                         mode = uiState.iconPackMode,
@@ -213,6 +216,8 @@ class SettingsActivity : ComponentActivity() {
                         onSetGestureAppTarget = controller::setGestureAppTarget,
                         onToggleMinimalMode = controller::setMinimalMode,
                         onToggleBlurBehindOverlays = controller::setEnableBlurBehindOverlays,
+                        onUpdateSurfaceConfig = controller::updateSurfaceConfig,
+                        onToggleLayoutSwitchQuickSetting = controller::setShowLayoutSwitchQuickSetting,
                         onSelectWorkProfileMode = controller::setWorkProfileMode,
                         onUpdateHomeSpacing = controller::updateHomeSpacing,
                         onResetHomeSpacing = controller::resetHomeSpacing,

@@ -136,6 +136,8 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1556,28 +1558,27 @@ fun HomeScreen(
                 val dockRows = uiState.dockGridRows.coerceIn(1, 3)
                 val maxDockApps = uiState.maxDockApps
                 val dockApps = uiState.dockApps
-                val dockShape = if (dockRows == 1) CircleShape else RoundedCornerShape(24.dp)
-                val isDarkTheme = LocalLauncherIsDark.current
+                val dockShape = RoundedCornerShape(24.dp)
                 val canDropOnDock = effectiveHomeDrag != null &&
                     effectiveHomeDrag.folderItem == null &&
                     effectiveHomeDrag.widgetItem == null &&
                     (effectiveHomeDrag.fromDock || dockApps.size < maxDockApps)
-                val dockContainerColor = when {
-                    hoveringDockDrop -> AccentWhite.copy(alpha = 0.25f)
-                    isDarkTheme -> Color.Black.copy(alpha = 0.45f)
-                    else -> Color.White.copy(alpha = 0.80f)
+                val dockContainerColor = if (hoveringDockDrop) {
+                    AccentWhite.copy(alpha = 0.25f)
+                } else {
+                    resolveComponentContainerColor()
+                }
+                val dockBorder = if (hoveringDockDrop) {
+                    BorderStroke(2.dp, AccentWhite)
+                } else if (canDropOnDock) {
+                    BorderStroke(1.5.dp, AccentWhite.copy(alpha = 0.55f))
+                } else {
+                    resolveComponentBorder()
                 }
                 Surface(
                     shape = dockShape,
                     color = dockContainerColor,
-                    border = BorderStroke(
-                        width = if (hoveringDockDrop) 2.dp else 1.dp,
-                        color = when {
-                            hoveringDockDrop -> AccentWhite
-                            canDropOnDock -> AccentWhite.copy(alpha = 0.55f)
-                            else -> HairlineBorder.copy(alpha = 0.8f)
-                        }
-                    ),
+                    border = dockBorder,
                     modifier = Modifier
                         .fillMaxWidth()
                         .claimHomeTouch(touchTracker)
@@ -1596,7 +1597,7 @@ fun HomeScreen(
                                     dockContentCoords = coords
                                     dockContentBoundsInRoot = coords.boundsInRoot()
                                 }
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1608,7 +1609,7 @@ fun HomeScreen(
                         }
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val maxDockIconDp = ((maxWidth.value - 36f - (dockCols - 1) * 8f) / dockCols.toFloat())
+                            val maxDockIconDp = ((maxWidth.value - 36f - (dockCols - 1) * 4f) / dockCols.toFloat())
                                 .coerceIn(20f, 64f)
                             val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(20f, maxDockIconDp).dp
                             val activeDrag = effectiveHomeDrag
@@ -1632,27 +1633,26 @@ fun HomeScreen(
                                         dockContentCoords = coords
                                         dockContentBoundsInRoot = coords.boundsInRoot()
                                     }
-                                    .padding(horizontal = 18.dp, vertical = if (dockRows > 1) 12.dp else 10.dp),
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 visibleRows.forEachIndexed { rowIdx, rowApps ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = if (dockRows == 1) {
-                                            Arrangement.SpaceEvenly
-                                        } else {
-                                            Arrangement.spacedBy(4.dp)
-                                        },
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (dockRows == 1) {
-                                            rowApps.forEachIndexed { colIdx, app ->
+                                            val rowSlotCount = rowApps.size.coerceAtLeast(1)
+                                            for (colIdx in 0 until rowSlotCount) {
+                                                val app = rowApps[colIdx]
                                                 val slotIdx = rowIdx * dockCols + colIdx
                                                 if (app == null) {
                                                     DockDropSlotIndicator(
                                                         iconSize = clampedDockSize,
                                                         previewApp = activeDrag?.leadApp,
-                                                        minimalMode = uiState.minimalMode
+                                                        minimalMode = uiState.minimalMode,
+                                                        modifier = Modifier.weight(1f)
                                                     )
                                                 } else {
                                                     val isDraggedDock = effectiveHomeDrag?.fromDock == true &&
@@ -1663,6 +1663,7 @@ fun HomeScreen(
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
                                                         minimalMode = uiState.minimalMode,
+                                                        modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
                                                         onTap = { onLaunchApp(app) },
                                                         onLongPressMenu = { rect ->
@@ -3143,11 +3144,8 @@ private fun GridHomeFolderCell(
         }
         Surface(
             shape = RoundedCornerShape(if (isLargeFolder) 18.dp else 14.dp),
-            color = if (isDropTargetHovered) AccentWhite.copy(alpha = 0.25f) else SurfaceDark.copy(alpha = 0.78f),
-            border = BorderStroke(
-                width = if (isDropTargetHovered) 2.dp else 1.dp,
-                color = if (isDropTargetHovered) AccentWhite else HairlineBorder.copy(alpha = 0.8f)
-            ),
+            color = if (isDropTargetHovered) AccentWhite.copy(alpha = 0.25f) else resolveComponentContainerColor(),
+            border = resolveComponentBorder(highlighted = isDropTargetHovered),
             modifier = boxModifier
                 .onGloballyPositioned { folderBoxCoords = it }
                 .pointerInput(folder.id, col, row, arranging) {

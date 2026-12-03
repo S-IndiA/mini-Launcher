@@ -9,6 +9,9 @@ import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.ClonedAppEntry
+import com.minimal.launcher.data.ComponentBorderStyle
+import com.minimal.launcher.data.ComponentSurfaceColor
+import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.DrawerFolderItem
@@ -119,6 +122,8 @@ data class LauncherUiState(
     val useDrawerFolders: Boolean = false,
     val minimalMode: Boolean = false,
     val enableBlurBehindOverlays: Boolean = true,
+    val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
+    val showLayoutSwitchQuickSetting: Boolean = true,
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
@@ -411,6 +416,8 @@ class LauncherController private constructor(private val appContext: Application
                     useDrawerFolders = saved.useDrawerFolders,
                     minimalMode = saved.minimalMode,
                     enableBlurBehindOverlays = saved.enableBlurBehindOverlays,
+                    surfaceConfig = saved.surfaceConfig,
+                    showLayoutSwitchQuickSetting = saved.showLayoutSwitchQuickSetting,
                     workProfileMode = saved.workProfileMode,
                     spacingConfig = saved.spacingConfig,
                     drawerFolders = saved.drawerFolders,
@@ -1411,7 +1418,30 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setEnableBlurBehindOverlays(enabled: Boolean) {
-        _uiState.update { it.copy(enableBlurBehindOverlays = enabled) }
+        _uiState.update {
+            it.copy(
+                enableBlurBehindOverlays = enabled,
+                surfaceConfig = it.surfaceConfig.copy(blurEnabled = enabled)
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun updateSurfaceConfig(transform: (ComponentSurfaceConfig) -> ComponentSurfaceConfig) {
+        _uiState.update { state ->
+            val updated = transform(state.surfaceConfig).let { cfg ->
+                cfg.copy(transparencyPercent = cfg.transparencyPercent.coerceIn(0, 92))
+            }
+            state.copy(
+                surfaceConfig = updated,
+                enableBlurBehindOverlays = updated.blurEnabled
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun setShowLayoutSwitchQuickSetting(show: Boolean) {
+        _uiState.update { it.copy(showLayoutSwitchQuickSetting = show) }
         persistCurrentState()
     }
 
@@ -1880,6 +1910,8 @@ class LauncherController private constructor(private val appContext: Application
         useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS,
         minimalMode = s.minimalMode,
         enableBlurBehindOverlays = s.enableBlurBehindOverlays,
+        surfaceConfig = s.surfaceConfig,
+        showLayoutSwitchQuickSetting = s.showLayoutSwitchQuickSetting,
         workProfileMode = s.workProfileMode,
         spacingConfig = s.spacingConfig,
         drawerFolders = s.drawerFolders,
