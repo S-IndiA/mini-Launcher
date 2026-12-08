@@ -34,6 +34,7 @@ import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.MAX_CLONES
+import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
 import com.minimal.launcher.data.WorkProfileDisplayMode
@@ -317,6 +318,9 @@ class LauncherController private constructor(private val appContext: Application
     private val _pendingFactoryResetSignal = MutableStateFlow(false)
     val pendingFactoryResetSignal: StateFlow<Boolean> = _pendingFactoryResetSignal.asStateFlow()
 
+    private val _pendingSpacingEditorSignal = MutableStateFlow<SpacingEditorTarget?>(null)
+    val pendingSpacingEditorSignal: StateFlow<SpacingEditorTarget?> = _pendingSpacingEditorSignal.asStateFlow()
+
     init {
         loadAll()
     }
@@ -361,6 +365,16 @@ class LauncherController private constructor(private val appContext: Application
         if (!_pendingFactoryResetSignal.value) return false
         _pendingFactoryResetSignal.value = false
         return true
+    }
+
+    fun requestOpenLiveSpacingEditor(target: SpacingEditorTarget) {
+        _pendingSpacingEditorSignal.value = target
+    }
+
+    fun consumeOpenLiveSpacingEditor(): SpacingEditorTarget? {
+        val current = _pendingSpacingEditorSignal.value ?: return null
+        _pendingSpacingEditorSignal.value = null
+        return current
     }
 
     fun loadAll() {

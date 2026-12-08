@@ -329,3 +329,8 @@ data class LauncherStateData(
     val clonedApps: List<ClonedAppEntry> = emptyList(),
     val lastSeenChangelogVersionCode: Int = 0
 )
+
+enum class SpacingEditorTarget {
+    HOME_AND_DOCK,
+    APP_DRAWER
+}

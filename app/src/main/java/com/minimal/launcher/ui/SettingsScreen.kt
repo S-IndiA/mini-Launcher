@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +41,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
@@ -99,6 +99,7 @@ import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherThemeMode
+import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.WorkProfileDisplayMode
 import com.minimal.launcher.ui.components.AppIconImage
@@ -122,11 +123,12 @@ enum class SettingsSubMenu(val id: String, val title: String) {
     HOME_SCREEN("home_screen", "Home Screen"),
     DOCK("dock", "Dock"),
     DOCK_APPS("dock_apps", "Dock Apps"),
-    APP_DRAWER("app_drawer", "App Drawer"),
+    LAYOUTS("layouts", "Layouts"),
     PERSONALIZE("personalize", "Personalize"),
     WALLPAPER("wallpaper", "Wallpaper"),
     THEME("theme", "Theme"),
     ICON_PACK("icon_pack", "Icon Pack"),
+    SPACING("spacing", "Spacing"),
     CATEGORIES("categories", "Category Settings"),
     CATEGORY_APPS("category_apps", "Sort Category Apps"),
     GESTURES("gestures", "Gestures"),
@@ -136,7 +138,7 @@ enum class SettingsSubMenu(val id: String, val title: String) {
 
     fun parentMenu(): SettingsSubMenu? = when (this) {
         ROOT -> null
-        WALLPAPER, THEME, ICON_PACK -> PERSONALIZE
+        WALLPAPER, THEME, ICON_PACK, SPACING -> PERSONALIZE
         DOCK_APPS -> DOCK
         CATEGORY_APPS -> CATEGORIES
         GESTURE_ACTION -> GESTURES
@@ -144,8 +146,10 @@ enum class SettingsSubMenu(val id: String, val title: String) {
     }
 
     companion object {
-        fun fromId(id: String?): SettingsSubMenu =
-            entries.firstOrNull { it.id == id } ?: ROOT
+        fun fromId(id: String?): SettingsSubMenu = when (id) {
+            "app_drawer" -> LAYOUTS
+            else -> entries.firstOrNull { it.id == id } ?: ROOT
+        }
     }
 }
 
@@ -203,6 +207,7 @@ fun SettingsScreen(
     onResetFolderSpacing: () -> Unit = {},
     onUpdateDrawerSpacing: ((DrawerSpacingConfig) -> DrawerSpacingConfig) -> Unit = {},
     onResetDrawerSpacing: () -> Unit = {},
+    onOpenLiveSpacingEditor: (SpacingEditorTarget) -> Unit = {},
     onExportBackupJson: () -> Unit = {},
     onExportBackupZip: () -> Unit = {},
     onImportBackup: () -> Unit = {},
@@ -359,13 +364,13 @@ fun SettingsScreen(
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Widgets,
-                                title = "App Drawer",
+                                title = "Layouts",
                                 subtitle = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
-                                    "${uiState.drawerStyle.title} · Icon size ${uiState.drawerIconSizeDp}dp"
+                                    "${uiState.drawerStyle.title} · Quick switch & Work Profile"
                                 } else {
-                                    "${uiState.drawerStyle.title} · ${uiState.drawerGridRows}×${uiState.drawerGridCols} grid & icon size"
+                                    "${uiState.drawerStyle.title} · ${uiState.drawerGridRows}×${uiState.drawerGridCols} grid & Work Profile"
                                 },
-                                onClick = { onSubMenuChange(SettingsSubMenu.APP_DRAWER) }
+                                onClick = { onSubMenuChange(SettingsSubMenu.LAYOUTS) }
                             )
                         }
                         item {
@@ -441,6 +446,14 @@ fun SettingsScreen(
                                 title = "Icon Pack",
                                 subtitle = currentIconPackLabel,
                                 onClick = { onSubMenuChange(SettingsSubMenu.ICON_PACK) }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Tune,
+                                title = "Spacing",
+                                subtitle = "Home & Dock · App Drawer (Live interactive editor)",
+                                onClick = { onSubMenuChange(SettingsSubMenu.SPACING) }
                             )
                         }
                     }
@@ -870,31 +883,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        item {
-                            SpacingSectionCard(
-                                title = "FOLDER SPACING",
-                                onReset = onResetFolderSpacing
-                            ) {
-                                SpacingSliderRow(
-                                    label = "Internal grid spacing",
-                                    valueDp = uiState.spacingConfig.folder.internalGridSpacingDp,
-                                    range = 0..24,
-                                    onChange = { v -> onUpdateFolderSpacing { it.copy(internalGridSpacingDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Outer container padding",
-                                    valueDp = uiState.spacingConfig.folder.containerPaddingDp,
-                                    range = 4..36,
-                                    onChange = { v -> onUpdateFolderSpacing { it.copy(containerPaddingDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Icon-to-label gap",
-                                    valueDp = uiState.spacingConfig.folder.iconLabelGapDp,
-                                    range = 0..16,
-                                    onChange = { v -> onUpdateFolderSpacing { it.copy(iconLabelGapDp = v) } }
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -1059,7 +1047,7 @@ fun SettingsScreen(
                     }
                 }
 
-                SettingsSubMenu.APP_DRAWER -> {
+                SettingsSubMenu.LAYOUTS -> {
                     val drawerPreviewApps = remember(uiState.visibleApps) { uiState.visibleApps.take(3) }
                     LazyColumn(
                         state = listState,
@@ -1078,7 +1066,7 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 14.dp)
                                 ) {
-                                    Text(text = "App drawer style", style = MaterialTheme.typography.bodyLarge)
+                                    Text(text = "Layout mode", style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         text = uiState.drawerStyle.subtitle,
                                         style = MaterialTheme.typography.bodyMedium
@@ -1180,40 +1168,92 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            SpacingSectionCard(
-                                title = "APP DRAWER SPACING",
-                                onReset = onResetDrawerSpacing
+                            SettingToggleCard(
+                                title = "Bottom-aligned drawer apps",
+                                subtitle = "Anchor app rows and search bar near the bottom edge for one-handed reach",
+                                checked = uiState.bottomAlignedApps,
+                                onCheckedChange = onToggleBottomAlignedApps
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Tune,
+                                title = "App Drawer Spacing",
+                                subtitle = "Open interactive live spacing editor inside App Drawer",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.APP_DRAWER) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsSubMenu.SPACING -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item { SectionHeader("LIVE SPACING EDITORS") }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Apps,
+                                title = "Home & Dock",
+                                subtitle = "Screen ${uiState.spacingConfig.home.horizontalMarginDp}×${uiState.spacingConfig.home.verticalMarginDp}dp · Cell ${uiState.spacingConfig.home.cellSpacingDp}dp · Dock ${uiState.spacingConfig.home.dockTopMarginDp}/${uiState.spacingConfig.home.dockBottomMarginDp}dp · Tap to edit live on Home",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME_AND_DOCK) }
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Widgets,
+                                title = "App Drawer",
+                                subtitle = "Edge ${uiState.spacingConfig.drawer.horizontalMarginDp}×${uiState.spacingConfig.drawer.verticalMarginDp}dp · Row/Col ${uiState.spacingConfig.drawer.itemRowSpacingDp}/${uiState.spacingConfig.drawer.itemColSpacingDp}dp · Tap to edit live in App Drawer",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.APP_DRAWER) }
+                            )
+                        }
+                        item { SectionHeader("QUICK RESET") }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SurfaceDark,
+                                border = BorderStroke(1.dp, HairlineBorder)
                             ) {
-                                SpacingSliderRow(
-                                    label = "Horizontal edge margin",
-                                    valueDp = uiState.spacingConfig.drawer.horizontalMarginDp,
-                                    range = 0..48,
-                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(horizontalMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Vertical edge margin",
-                                    valueDp = uiState.spacingConfig.drawer.verticalMarginDp,
-                                    range = 0..48,
-                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(verticalMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Row spacing",
-                                    valueDp = uiState.spacingConfig.drawer.itemRowSpacingDp,
-                                    range = 0..28,
-                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(itemRowSpacingDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Column spacing",
-                                    valueDp = uiState.spacingConfig.drawer.itemColSpacingDp,
-                                    range = 0..24,
-                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(itemColSpacingDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Top bar clearance",
-                                    valueDp = uiState.spacingConfig.drawer.topBarClearanceDp,
-                                    range = 0..36,
-                                    onChange = { v -> onUpdateDrawerSpacing { it.copy(topBarClearanceDp = v) } }
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Home & Dock defaults", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                        TextButton(onClick = onResetHomeSpacing) {
+                                            Text("Reset Spacing to Default", color = AccentWhite)
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("App Drawer defaults", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                        TextButton(onClick = onResetDrawerSpacing) {
+                                            Text("Reset Spacing to Default", color = AccentWhite)
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Folder spacing defaults", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                        TextButton(onClick = onResetFolderSpacing) {
+                                            Text("Reset Spacing to Default", color = AccentWhite)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1441,47 +1481,12 @@ fun SettingsScreen(
                             )
                         }
                         item {
-                            SpacingSectionCard(
-                                title = "HOME SCREEN SPACING",
-                                onReset = onResetHomeSpacing
-                            ) {
-                                SpacingSliderRow(
-                                    label = "Horizontal screen margin",
-                                    valueDp = uiState.spacingConfig.home.horizontalMarginDp,
-                                    range = 0..48,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(horizontalMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Vertical screen margin",
-                                    valueDp = uiState.spacingConfig.home.verticalMarginDp,
-                                    range = 0..48,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(verticalMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Grid cell padding",
-                                    valueDp = uiState.spacingConfig.home.cellSpacingDp,
-                                    range = 0..24,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(cellSpacingDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Dock top margin",
-                                    valueDp = uiState.spacingConfig.home.dockTopMarginDp,
-                                    range = 0..36,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(dockTopMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Dock bottom margin",
-                                    valueDp = uiState.spacingConfig.home.dockBottomMarginDp,
-                                    range = 0..36,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(dockBottomMarginDp = v) } }
-                                )
-                                SpacingSliderRow(
-                                    label = "Icon-to-label gap",
-                                    valueDp = uiState.spacingConfig.home.iconLabelGapDp,
-                                    range = 0..16,
-                                    onChange = { v -> onUpdateHomeSpacing { it.copy(iconLabelGapDp = v) } }
-                                )
-                            }
+                            SubMenuCard(
+                                icon = Icons.Outlined.Tune,
+                                title = "Home & Dock Spacing",
+                                subtitle = "Open interactive live spacing editor directly on Home",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME_AND_DOCK) }
+                            )
                         }
                     }
                 }
@@ -2661,74 +2666,5 @@ private fun GridDimensionInputCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SpacingSectionCard(
-    title: String,
-    onReset: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = resolveComponentContainerColor(),
-        border = resolveComponentBorder()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextMuted
-                )
-                TextButton(onClick = onReset) {
-                    Text(
-                        text = "Reset Spacing to Default",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AccentWhite
-                    )
-                }
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SpacingSliderRow(
-    label: String,
-    valueDp: Int,
-    range: IntRange,
-    onChange: (Int) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-            Text(text = "${valueDp}dp", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
-        }
-        Slider(
-            value = valueDp.coerceIn(range.first, range.last).toFloat(),
-            onValueChange = { onChange(it.roundToInt().coerceIn(range.first, range.last)) },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = AccentWhite,
-                activeTrackColor = AccentWhite,
-                inactiveTrackColor = HairlineBorder
-            )
-        )
     }
 }

@@ -52,6 +52,7 @@ import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.ChangelogCatalog
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.ui.AppDrawerScreen
 import com.minimal.launcher.ui.DrawerToHomeDrag
 import com.minimal.launcher.ui.HomeScreen
@@ -60,6 +61,7 @@ import com.minimal.launcher.ui.SetupScreen
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
+import com.minimal.launcher.ui.components.SpacingOverlayEditor
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -161,7 +163,9 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsState()
             val pendingWidgetPicker by viewModel.pendingWidgetPickerSignal.collectAsState()
             val pendingFactoryReset by viewModel.pendingFactoryResetSignal.collectAsState()
+            val pendingSpacingEditor by viewModel.pendingSpacingEditorSignal.collectAsState()
             var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
+            var activeSpacingEditor by remember { mutableStateOf<SpacingEditorTarget?>(null) }
             var activeHomePageIndex by remember { mutableIntStateOf(0) }
             var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
             var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
@@ -211,6 +215,20 @@ class MainActivity : ComponentActivity() {
                         uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
                         viewModel.resetToFactoryDefaults()
                         currentRoute = LauncherRoute.HOME
+                    }
+                }
+
+                LaunchedEffect(pendingSpacingEditor) {
+                    if (pendingSpacingEditor != null) {
+                        val target = viewModel.consumeOpenLiveSpacingEditor()
+                        if (target != null) {
+                            viewModel.updateSearchQuery("")
+                            currentRoute = when (target) {
+                                SpacingEditorTarget.HOME_AND_DOCK -> LauncherRoute.HOME
+                                SpacingEditorTarget.APP_DRAWER -> LauncherRoute.DRAWER
+                            }
+                            activeSpacingEditor = target
+                        }
                     }
                 }
 
@@ -276,13 +294,17 @@ class MainActivity : ComponentActivity() {
                     }
 
                     else -> {
-                        BackHandler(enabled = currentRoute != LauncherRoute.HOME) {
-                            currentRoute = when (currentRoute) {
-                                LauncherRoute.DRAWER -> {
-                                    viewModel.updateSearchQuery("")
-                                    LauncherRoute.HOME
+                        BackHandler(enabled = activeSpacingEditor != null || currentRoute != LauncherRoute.HOME) {
+                            if (activeSpacingEditor != null) {
+                                activeSpacingEditor = null
+                            } else {
+                                currentRoute = when (currentRoute) {
+                                    LauncherRoute.DRAWER -> {
+                                        viewModel.updateSearchQuery("")
+                                        LauncherRoute.HOME
+                                    }
+                                    LauncherRoute.HOME -> LauncherRoute.HOME
                                 }
-                                LauncherRoute.HOME -> LauncherRoute.HOME
                             }
                         }
 
@@ -472,6 +494,20 @@ class MainActivity : ComponentActivity() {
                                     onRemoveClonedApp = viewModel::removeClonedApp
                                 )
                             }
+                        }
+
+                        activeSpacingEditor?.let { editorTarget ->
+                            SpacingOverlayEditor(
+                                target = editorTarget,
+                                spacingConfig = uiState.spacingConfig,
+                                onUpdateHomeSpacing = viewModel::updateHomeSpacing,
+                                onResetHomeSpacing = viewModel::resetHomeSpacing,
+                                onUpdateFolderSpacing = viewModel::updateFolderSpacing,
+                                onResetFolderSpacing = viewModel::resetFolderSpacing,
+                                onUpdateDrawerSpacing = viewModel::updateDrawerSpacing,
+                                onResetDrawerSpacing = viewModel::resetDrawerSpacing,
+                                onClose = { activeSpacingEditor = null }
+                            )
                         }
 
                         widgetPickerTargetPage?.let { targetPage ->

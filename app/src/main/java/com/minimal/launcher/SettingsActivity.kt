@@ -227,6 +227,10 @@ class SettingsActivity : ComponentActivity() {
                         onResetFolderSpacing = controller::resetFolderSpacing,
                         onUpdateDrawerSpacing = controller::updateDrawerSpacing,
                         onResetDrawerSpacing = controller::resetDrawerSpacing,
+                        onOpenLiveSpacingEditor = { target ->
+                            controller.requestOpenLiveSpacingEditor(target)
+                            returnToLauncher()
+                        },
                         onExportBackupJson = { exportBackupJsonLauncher.launch("mini-launcher-backup.json") },
                         onExportBackupZip = { exportBackupZipLauncher.launch("mini-launcher-backup.zip") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "application/zip", "*/*")) },
