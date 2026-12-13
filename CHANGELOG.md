@@ -2,6 +2,16 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.44-beta] - 2026-12-13
+- Enabled the Dock by default and added a bottom Search pill that morphs smoothly in place into active Now Playing media controls with Notification Listener permission handling and pause auto-dismiss.
+- Unified global `60dp` default icon sizing across Home, Dock, and App Drawer, added "Same as Home" lock toggles, and added per-surface app label toggles.
+- Added an in-place live on-surface Spacing editor across Home Screen, Dock, and App Drawer.
+- Added a Recent Apps row across all App Drawer layouts, continuous gesture-driven Home-to-Drawer transition animations, and a Dock-to-Recent-Apps continuity morph.
+- Added App Drawer Edit Mode gating all folder/tab/category edits and cross-surface dragging, plus multi-select bulk actions (Move, Hide, and sequential Batch Uninstall).
+- Enabled inline compact grid folders and custom ordering in Horizontal/Vertical layouts, Custom Order drag-reordering in Category/Tabs modes, Work Profile badges across all folder tiles, top-left Add Apps action inside open folders, and the bottom "Organize" banner for uncategorized apps.
+- Added a live-updating Default Launcher selector in Settings, an interactive Hide App toggle (with the launcher hidden from standard grids by default while remaining searchable), removed app cloning, and introduced uniform Opaque filter sliders with Light/Dark alpha parity.
+- Hardened persistence with atomic writes + backup recovery, input sanitization/clamping, work-profile quiet-mode isolation, and widget provider binding safeguards.
+
 ## [v0.0.43-beta] - 2026-12-03
 - Added Minimal Mode (clean, text-only labels on Home, Dock, and App Drawer with accessible touch targets).
 - Added granular Layout Margins & Spacing controls with per-section reset across Home Screen, Folders, and App Drawer.
