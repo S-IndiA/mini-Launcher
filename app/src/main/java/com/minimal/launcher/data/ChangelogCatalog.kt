@@ -13,6 +13,18 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 45,
+            versionName = "0.0.45-beta",
+            highlights = listOf(
+                "Added Home-exclusive Minimal Text layout mode with up to 8 customizable text favorites (48dp+ touch targets), Clock/Date/Weather header toggles, alignment & bottom-anchor options, Auto luminance text contrast, and Custom text color picker while preserving Standard Grid layouts untouched.",
+                "Removed wallpaper scrims/tints and the fixed Settings icon from the Home Screen, and added Main Home Page selection plus live grid rows/columns & padding adjustment directly on Home.",
+                "Replaced the App Drawer Settings icon with a side-by-side Edit & Organize icon next to Search Apps across all layouts and alignments.",
+                "Added interactive grid row/column controls inside the Live App Drawer Spacing overlay, updated Tab Mode icon to a folder with left/right arrows, restricted Align from Bottom strictly to Categories & Tab Mode, and fixed tapping the Work Profile folder in Horizontal & Vertical layouts.",
+                "Added exclusive App Drawer Background Filters (None, Monochrome, Frosted Glass blur/scrim, Gradient, Vignette) with filter intensity and conditional custom color picking.",
+                "Added Adaptive Icon shape masks (System Default, Circle, Squircle, Rounded Square, Teardrop), Themed Monochrome Icons, Font Style presets, adaptive launcher app icons (mipmap-anydpi-v26), Scheduled Dark Mode, and reorganized Settings into Home Screen, App Drawer, Appearance & Theme, and Gestures & System."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 44,
             versionName = "0.0.44-beta",
             highlights = listOf(

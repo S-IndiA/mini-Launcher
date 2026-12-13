@@ -104,4 +104,14 @@ class LauncherInputValidatorTest {
         assertFalse(LauncherInputValidator.isSafePackageIdentifier("com.bad\npkg"))
         assertFalse(LauncherInputValidator.isSafePackageIdentifier("a".repeat(181)))
     }
+
+    @Test
+    fun `clampFilterIntensityPercent and sanitizeOpaqueColorArgb enforce safe bounds`() {
+        assertEquals(0, LauncherInputValidator.clampFilterIntensityPercent(-25))
+        assertEquals(65, LauncherInputValidator.clampFilterIntensityPercent(65))
+        assertEquals(100, LauncherInputValidator.clampFilterIntensityPercent(250))
+
+        assertEquals(0xFF336699L, LauncherInputValidator.sanitizeOpaqueColorArgb(0x20336699L))
+        assertEquals(0xFFFFFFFFL, LauncherInputValidator.sanitizeOpaqueColorArgb(0x00FFFFFFL))
+    }
 }

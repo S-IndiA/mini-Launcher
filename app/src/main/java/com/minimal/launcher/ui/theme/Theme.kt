@@ -12,12 +12,15 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimal.launcher.data.ComponentBorderStyle
 import com.minimal.launcher.data.ComponentSurfaceConfig
+import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherThemeMode
+import java.time.LocalTime
 
 data class LauncherPalette(
     val pureBlack: Color,
@@ -125,48 +128,69 @@ fun resolveIsDarkTheme(themeMode: LauncherThemeMode): Boolean = when (themeMode)
     LauncherThemeMode.DARK -> true
     LauncherThemeMode.LIGHT -> false
     LauncherThemeMode.SYSTEM -> isSystemInDarkTheme()
+    LauncherThemeMode.SCHEDULED -> {
+        val hour = LocalTime.now().hour
+        hour !in 7 until 19
+    }
 }
 
-private fun minimalTypography(palette: LauncherPalette) = Typography(
-    displayLarge = TextStyle(
-        fontSize = 52.sp,
-        fontWeight = FontWeight.Light,
-        letterSpacing = (-1.5).sp,
-        color = palette.textPrimary
-    ),
-    headlineMedium = TextStyle(
-        fontSize = 24.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = (-0.5).sp,
-        color = palette.textPrimary
-    ),
-    titleMedium = TextStyle(
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Medium,
-        color = palette.textPrimary
-    ),
-    bodyLarge = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Normal,
-        color = palette.textPrimary
-    ),
-    bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Normal,
-        color = palette.textSecondary
-    ),
-    labelMedium = TextStyle(
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
-        color = palette.textSecondary
+private fun resolveFontFamily(fontStyle: LauncherFontStyle): FontFamily = when (fontStyle) {
+    LauncherFontStyle.SYSTEM -> FontFamily.Default
+    LauncherFontStyle.SANS_CLEAN -> FontFamily.SansSerif
+    LauncherFontStyle.SERIF -> FontFamily.Serif
+    LauncherFontStyle.MONOSPACE -> FontFamily.Monospace
+}
+
+private fun minimalTypography(palette: LauncherPalette, fontStyle: LauncherFontStyle): Typography {
+    val family = resolveFontFamily(fontStyle)
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = family,
+            fontSize = 52.sp,
+            fontWeight = FontWeight.Light,
+            letterSpacing = (-1.5).sp,
+            color = palette.textPrimary
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = family,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = (-0.5).sp,
+            color = palette.textPrimary
+        ),
+        titleMedium = TextStyle(
+            fontFamily = family,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = palette.textPrimary
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = family,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            color = palette.textPrimary
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = family,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal,
+            color = palette.textSecondary
+        ),
+        labelMedium = TextStyle(
+            fontFamily = family,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.4.sp,
+            color = palette.textSecondary
+        )
     )
-)
+}
 
 @Composable
 fun MinimalLauncherTheme(
     themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
     surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
+    fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val isDark = resolveIsDarkTheme(themeMode)
@@ -208,7 +232,7 @@ fun MinimalLauncherTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = minimalTypography(palette),
+            typography = minimalTypography(palette, fontStyle),
             content = content
         )
     }

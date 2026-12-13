@@ -2,6 +2,14 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.45-beta] - 2026-12-13
+- Added a Home-exclusive **Minimal Text** layout mode with clean negative-space typography, toggleable Clock/Date/Weather header, up to 8 reorderable text favorites (`48dp+` hit targets), Left/Center/Right indent alignment, `Align from Bottom`, wallpaper luminance Auto text contrast, and a Custom color picker while preserving all Standard Grid pages, folders, dock, and widgets.
+- Removed Home Screen wallpaper scrims/tints and the visible Home Settings shortcut (preserving long-press and gesture access), added configurable **Main Home Page** selection, and added live Home grid columns/rows sliders inside the interactive **Live Grid Padding** overlay.
+- Updated the App Drawer bar across all alignments by removing Settings and placing a side-by-side **Edit** button next to **Search Apps**, added live Drawer grid columns/rows inside **Live App Drawer Spacing**, updated the **Tab Mode** icon to a folder with left/right arrows, restricted **Align from Bottom** exclusively to `Categories` and `Tab Mode`, and fixed **Work Profile folder** tap expansion in `Horizontal` and `Vertical` modes.
+- Added App Drawer-exclusive **Background Filters** (`None`, `Monochrome`, `Frosted Glass` with API 31+ blur & scrim fallback, `Gradient`, and `Vignette`) with a **Filter Intensity** slider and conditional **Filter Custom Color** picker.
+- Added full **Adaptive Icon** support across rendered icons (`System Default`, `Circle`, `Squircle`, `Rounded Square`, `Teardrop`), `API 33+` `Themed Icons (Monochrome)`, Typography font presets, and adaptive `<adaptive-icon>` launcher resources (`mipmap-anydpi-v26`).
+- Reorganized Settings into 4 progressive-disclosure pillars (**Home Screen**, **App Drawer**, **Appearance & Theme**, and **Gestures & System**) and updated Backup & Storage schemas to v3 with seamless migration.
+
 ## [v0.0.44-beta] - 2026-12-13
 - Enabled the Dock by default and added a bottom Search pill that morphs smoothly in place into active Now Playing media controls with Notification Listener permission handling and pause auto-dismiss.
 - Unified global `60dp` default icon sizing across Home, Dock, and App Drawer, added "Same as Home" lock toggles, and added per-surface app label toggles.

@@ -6,12 +6,14 @@ import android.net.Uri
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.AppIconShape
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
 import com.minimal.launcher.data.ComponentBorderStyle
 import com.minimal.launcher.data.ComponentSurfaceColor
 import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.DrawerSpacingConfig
@@ -22,18 +24,23 @@ import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeFolderStyle
+import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherBackupManager
+import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherHandoverImporter
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.LauncherSpacingConfig
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.LauncherThemeMode
+import com.minimal.launcher.data.MinimalHorizontalAlign
+import com.minimal.launcher.data.MinimalTextColorMode
+import com.minimal.launcher.data.MinimalWeatherProvider
 import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
@@ -147,6 +154,23 @@ data class LauncherUiState(
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
     val minimalMode: Boolean = false,
+    val homeMode: HomeMode = HomeMode.STANDARD_GRID,
+    val mainHomePageIndex: Int = 0,
+    val minimalPinnedPackages: List<String> = emptyList(),
+    val minimalShowClock: Boolean = true,
+    val minimalShowDate: Boolean = true,
+    val minimalShowWeather: Boolean = true,
+    val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
+    val minimalAlignFromBottom: Boolean = false,
+    val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
+    val minimalCustomTextColor: Long = 0xFFFFFFFFL,
+    val minimalWeatherText: String = "",
+    val drawerBackgroundFilter: DrawerBackgroundFilter = DrawerBackgroundFilter.NONE,
+    val drawerFilterIntensityPercent: Int = 60,
+    val drawerFilterCustomColor: Long = 0xFF141824L,
+    val iconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val useThemedIcons: Boolean = false,
+    val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     val enableBlurBehindOverlays: Boolean = true,
     val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,
@@ -180,6 +204,24 @@ data class LauncherUiState(
         get() = LauncherInputValidator.clampIconSizeDp(
             if (drawerIconSizeSameAsHome) homeIconSizeDp else drawerIconSizeDp
         )
+
+    val effectiveBottomAlignedApps: Boolean
+        get() = drawerStyle.usesCategories && bottomAlignedApps
+
+    val effectiveMainHomePageIndex: Int
+        get() = mainHomePageIndex.coerceIn(0, (homePageCount - 1).coerceAtLeast(0))
+
+    val minimalPinnedApps: List<InstalledApp>
+        get() {
+            val byPkg = visibleApps.associateBy { it.packageName }
+            val resolved = minimalPinnedPackages.mapNotNull { byPkg[it] }.distinctBy { it.packageName }
+            if (resolved.isNotEmpty()) {
+                return resolved.take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
+            }
+            val fallback = (pinnedPackages.mapNotNull { byPkg[it] } + visibleApps)
+                .distinctBy { it.packageName }
+            return fallback.take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
+        }
 
     val visibleApps: List<InstalledApp>
         get() = installedApps.filter { app ->
@@ -399,6 +441,19 @@ data class LauncherUiState(
         }
     }
 
+    fun resolveHvDrawerFolder(folderId: String?): DrawerFolderItem? {
+        if (folderId.isNullOrBlank()) return null
+        if (folderId == "__work_profile_folder__") {
+            if (workProfileApps.isEmpty()) return null
+            return DrawerFolderItem(
+                id = "__work_profile_folder__",
+                name = "Work",
+                packages = workProfileApps.map { it.packageName }
+            )
+        }
+        return drawerFolders.firstOrNull { it.id == folderId }
+    }
+
     fun appsForHomePage(pageIndex: Int): List<InstalledApp> {
         val packagesInFolders = homeFolders.flatMap { it.packages }.toSet()
         return pinnedApps.filter {
@@ -599,6 +654,23 @@ class LauncherController private constructor(private val appContext: Application
                     drawerStyle = saved.drawerStyle,
                     useDrawerFolders = saved.useDrawerFolders,
                     minimalMode = saved.minimalMode,
+                    homeMode = saved.homeMode,
+                    mainHomePageIndex = saved.mainHomePageIndex,
+                    minimalPinnedPackages = saved.minimalPinnedPackages,
+                    minimalShowClock = saved.minimalShowClock,
+                    minimalShowDate = saved.minimalShowDate,
+                    minimalShowWeather = saved.minimalShowWeather,
+                    minimalHorizontalAlign = saved.minimalHorizontalAlign,
+                    minimalAlignFromBottom = saved.minimalAlignFromBottom,
+                    minimalTextColorMode = saved.minimalTextColorMode,
+                    minimalCustomTextColor = saved.minimalCustomTextColor,
+                    minimalWeatherText = MinimalWeatherProvider.loadCached(appContext).displayText,
+                    drawerBackgroundFilter = saved.drawerBackgroundFilter,
+                    drawerFilterIntensityPercent = saved.drawerFilterIntensityPercent,
+                    drawerFilterCustomColor = saved.drawerFilterCustomColor,
+                    iconShape = saved.iconShape,
+                    useThemedIcons = saved.useThemedIcons,
+                    fontStyle = saved.fontStyle,
                     enableBlurBehindOverlays = saved.enableBlurBehindOverlays,
                     surfaceConfig = saved.surfaceConfig,
                     showLayoutSwitchQuickSetting = saved.showLayoutSwitchQuickSetting,
@@ -623,6 +695,7 @@ class LauncherController private constructor(private val appContext: Application
                 val withUnknown = applyUnknownCategoryGrouping(withWork, newlyInstalled = emptySet())
                 pruneEmptyContainers(withUnknown)
             }
+            refreshMinimalWeather(force = false)
         }
     }
 
@@ -1291,8 +1364,15 @@ class LauncherController private constructor(private val appContext: Application
                     else -> folder
                 }
             }
+            val nextMain = when {
+                state.mainHomePageIndex == pageIndex -> 0
+                state.mainHomePageIndex > pageIndex -> state.mainHomePageIndex - 1
+                else -> state.mainHomePageIndex
+            }
+            val nextPageCount = (state.homePageCount - 1).coerceAtLeast(1)
             state.copy(
-                homePageCount = (state.homePageCount - 1).coerceAtLeast(1),
+                homePageCount = nextPageCount,
+                mainHomePageIndex = nextMain.coerceIn(0, nextPageCount - 1),
                 homeWidgets = updatedWidgets,
                 homeAppPages = updatedAppPages,
                 homeFolders = updatedFolders
@@ -1876,7 +1956,147 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setMinimalMode(enabled: Boolean) {
-        _uiState.update { it.copy(minimalMode = enabled) }
+        setHomeMode(if (enabled) HomeMode.MINIMAL_TEXT else HomeMode.STANDARD_GRID)
+    }
+
+    fun setHomeMode(mode: HomeMode) {
+        _uiState.update { state ->
+            val prePopulated = if (mode == HomeMode.MINIMAL_TEXT && state.minimalPinnedPackages.isEmpty()) {
+                val byPkg = state.visibleApps.associateBy { it.packageName }
+                (state.pinnedPackages.mapNotNull { byPkg[it] } + state.visibleApps)
+                    .distinctBy { it.packageName }
+                    .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
+                    .map { it.packageName }
+            } else {
+                state.minimalPinnedPackages
+            }
+            state.copy(
+                homeMode = mode,
+                minimalMode = mode == HomeMode.MINIMAL_TEXT,
+                minimalPinnedPackages = prePopulated
+            )
+        }
+        if (mode == HomeMode.MINIMAL_TEXT) {
+            refreshMinimalWeather(force = false)
+        }
+        persistCurrentState()
+    }
+
+    fun setMainHomePageIndex(pageIndex: Int) {
+        _uiState.update { state ->
+            val clamped = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
+            state.copy(mainHomePageIndex = clamped)
+        }
+        persistCurrentState()
+    }
+
+    fun toggleMinimalPinnedPackage(packageName: String) {
+        if (!LauncherInputValidator.isSafePackageIdentifier(packageName)) return
+        _uiState.update { state ->
+            val current = state.minimalPinnedPackages.toMutableList()
+            if (packageName in current) {
+                current.removeAll { it == packageName }
+            } else if (current.size < LauncherInputValidator.MAX_MINIMAL_PINNED_APPS) {
+                current.add(packageName)
+            }
+            state.copy(minimalPinnedPackages = current)
+        }
+        persistCurrentState()
+    }
+
+    fun moveMinimalPinnedApp(fromIndex: Int, toIndex: Int) {
+        _uiState.update { state ->
+            val list = state.minimalPinnedPackages.toMutableList()
+            if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) {
+                return@update state
+            }
+            val item = list.removeAt(fromIndex)
+            list.add(toIndex, item)
+            state.copy(minimalPinnedPackages = list)
+        }
+        persistCurrentState()
+    }
+
+    fun setMinimalShowClock(show: Boolean) {
+        _uiState.update { it.copy(minimalShowClock = show) }
+        persistCurrentState()
+    }
+
+    fun setMinimalShowDate(show: Boolean) {
+        _uiState.update { it.copy(minimalShowDate = show) }
+        persistCurrentState()
+    }
+
+    fun setMinimalShowWeather(show: Boolean) {
+        _uiState.update { it.copy(minimalShowWeather = show) }
+        if (show) refreshMinimalWeather(force = false)
+        persistCurrentState()
+    }
+
+    fun setMinimalHorizontalAlign(align: MinimalHorizontalAlign) {
+        _uiState.update { it.copy(minimalHorizontalAlign = align) }
+        persistCurrentState()
+    }
+
+    fun setMinimalAlignFromBottom(fromBottom: Boolean) {
+        _uiState.update { it.copy(minimalAlignFromBottom = fromBottom) }
+        persistCurrentState()
+    }
+
+    fun setMinimalTextColorMode(mode: MinimalTextColorMode) {
+        _uiState.update { it.copy(minimalTextColorMode = mode) }
+        persistCurrentState()
+    }
+
+    fun setMinimalCustomTextColor(argb: Long) {
+        val safeColor = LauncherInputValidator.sanitizeOpaqueColorArgb(argb, 0xFFFFFFFFL)
+        _uiState.update {
+            it.copy(
+                minimalTextColorMode = MinimalTextColorMode.CUSTOM,
+                minimalCustomTextColor = safeColor
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun refreshMinimalWeather(force: Boolean = true) {
+        controllerScope.launch {
+            val summary = MinimalWeatherProvider.refreshWeather(appContext, force = force)
+            _uiState.update { it.copy(minimalWeatherText = summary.displayText) }
+        }
+    }
+
+    fun setDrawerBackgroundFilter(filter: DrawerBackgroundFilter) {
+        _uiState.update { it.copy(drawerBackgroundFilter = filter) }
+        persistCurrentState()
+    }
+
+    fun setDrawerFilterIntensityPercent(percent: Int) {
+        _uiState.update {
+            it.copy(drawerFilterIntensityPercent = LauncherInputValidator.clampFilterIntensityPercent(percent))
+        }
+        persistCurrentState()
+    }
+
+    fun setDrawerFilterCustomColor(argb: Long) {
+        _uiState.update {
+            it.copy(drawerFilterCustomColor = LauncherInputValidator.sanitizeOpaqueColorArgb(argb, 0xFF141824L))
+        }
+        persistCurrentState()
+    }
+
+    fun setIconShape(shape: AppIconShape) {
+        _uiState.update { it.copy(iconShape = shape) }
+        persistCurrentState()
+    }
+
+    fun setUseThemedIcons(enabled: Boolean) {
+        _uiState.update { it.copy(useThemedIcons = enabled) }
+        persistCurrentState()
+    }
+
+    fun setFontStyle(style: LauncherFontStyle) {
+        _uiState.update { it.copy(fontStyle = style) }
         persistCurrentState()
     }
 
@@ -2297,6 +2517,22 @@ class LauncherController private constructor(private val appContext: Application
                         drawerStyle = data.drawerStyle,
                         useDrawerFolders = data.useDrawerFolders,
                         minimalMode = data.minimalMode,
+                        homeMode = data.homeMode,
+                        mainHomePageIndex = data.mainHomePageIndex,
+                        minimalPinnedPackages = data.minimalPinnedPackages,
+                        minimalShowClock = data.minimalShowClock,
+                        minimalShowDate = data.minimalShowDate,
+                        minimalShowWeather = data.minimalShowWeather,
+                        minimalHorizontalAlign = data.minimalHorizontalAlign,
+                        minimalAlignFromBottom = data.minimalAlignFromBottom,
+                        minimalTextColorMode = data.minimalTextColorMode,
+                        minimalCustomTextColor = data.minimalCustomTextColor,
+                        drawerBackgroundFilter = data.drawerBackgroundFilter,
+                        drawerFilterIntensityPercent = data.drawerFilterIntensityPercent,
+                        drawerFilterCustomColor = data.drawerFilterCustomColor,
+                        iconShape = data.iconShape,
+                        useThemedIcons = data.useThemedIcons,
+                        fontStyle = data.fontStyle,
                         enableBlurBehindOverlays = data.enableBlurBehindOverlays,
                         surfaceConfig = data.surfaceConfig,
                         showLayoutSwitchQuickSetting = data.showLayoutSwitchQuickSetting,
@@ -2541,6 +2777,22 @@ class LauncherController private constructor(private val appContext: Application
         drawerStyle = s.drawerStyle,
         useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS,
         minimalMode = s.minimalMode,
+        homeMode = s.homeMode,
+        mainHomePageIndex = s.mainHomePageIndex,
+        minimalPinnedPackages = s.minimalPinnedPackages,
+        minimalShowClock = s.minimalShowClock,
+        minimalShowDate = s.minimalShowDate,
+        minimalShowWeather = s.minimalShowWeather,
+        minimalHorizontalAlign = s.minimalHorizontalAlign,
+        minimalAlignFromBottom = s.minimalAlignFromBottom,
+        minimalTextColorMode = s.minimalTextColorMode,
+        minimalCustomTextColor = s.minimalCustomTextColor,
+        drawerBackgroundFilter = s.drawerBackgroundFilter,
+        drawerFilterIntensityPercent = s.drawerFilterIntensityPercent,
+        drawerFilterCustomColor = s.drawerFilterCustomColor,
+        iconShape = s.iconShape,
+        useThemedIcons = s.useThemedIcons,
+        fontStyle = s.fontStyle,
         enableBlurBehindOverlays = s.enableBlurBehindOverlays,
         surfaceConfig = s.surfaceConfig,
         showLayoutSwitchQuickSetting = s.showLayoutSwitchQuickSetting,

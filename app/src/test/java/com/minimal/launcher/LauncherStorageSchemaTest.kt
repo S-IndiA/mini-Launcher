@@ -2,12 +2,16 @@ package com.minimal.launcher
 
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.AppIconShape
 import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeMode
+import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import org.junit.Assert.assertEquals
@@ -101,5 +105,40 @@ class LauncherStorageSchemaTest {
         )
         assertTrue(clean.categories.isNotEmpty())
         assertEquals(DefaultCategories.initial.size, clean.categories.size)
+    }
+
+    @Test
+    fun `sanitizeState clamps v3 minimal home drawer filter and icon fields safely`() {
+        val raw = LauncherStateData(
+            setupCompleted = true,
+            categories = DefaultCategories.initial,
+            assignments = emptyMap(),
+            pinnedPackages = emptyList(),
+            hiddenPackages = emptySet(),
+            homePageCount = 3,
+            mainHomePageIndex = 99,
+            homeMode = HomeMode.MINIMAL_TEXT,
+            minimalPinnedPackages = (1..12).map { "com.min.app$it" } + "com.min.app1" + "bad pkg",
+            minimalCustomTextColor = 0x104488CCL,
+            drawerBackgroundFilter = DrawerBackgroundFilter.FROSTED_GLASS,
+            drawerFilterIntensityPercent = 180,
+            drawerFilterCustomColor = 0x10223344L,
+            iconShape = AppIconShape.SQUIRCLE,
+            useThemedIcons = true,
+            fontStyle = LauncherFontStyle.MONOSPACE
+        )
+        val clean = LauncherStorage.sanitizeState(raw)
+
+        assertEquals(HomeMode.MINIMAL_TEXT, clean.homeMode)
+        assertEquals(2, clean.mainHomePageIndex)
+        assertEquals(8, clean.minimalPinnedPackages.size)
+        assertEquals("com.min.app1", clean.minimalPinnedPackages.first())
+        assertEquals(0xFF4488CCL, clean.minimalCustomTextColor)
+        assertEquals(DrawerBackgroundFilter.FROSTED_GLASS, clean.drawerBackgroundFilter)
+        assertEquals(100, clean.drawerFilterIntensityPercent)
+        assertEquals(0xFF223344L, clean.drawerFilterCustomColor)
+        assertEquals(AppIconShape.SQUIRCLE, clean.iconShape)
+        assertTrue(clean.useThemedIcons)
+        assertEquals(LauncherFontStyle.MONOSPACE, clean.fontStyle)
     }
 }

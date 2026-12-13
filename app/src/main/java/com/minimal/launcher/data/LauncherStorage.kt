@@ -219,7 +219,7 @@ class LauncherStorage(context: Context) {
     }
 
     companion object {
-        const val STATE_SCHEMA_VERSION = 2
+        const val STATE_SCHEMA_VERSION = 3
         private const val STATE_FILE_NAME = "launcher_state.json"
         private const val STATE_BACKUP_FILE_NAME = "launcher_state.json.bak"
         private const val PREFS_NAME = "minimal_category_launcher"
@@ -331,6 +331,12 @@ class LauncherStorage(context: Context) {
                 )
             }
 
+            val clampedPages = state.homePageCount.coerceIn(1, 12)
+            val resolvedHomeMode = if (state.homeMode == HomeMode.MINIMAL_TEXT || state.minimalMode) {
+                HomeMode.MINIMAL_TEXT
+            } else {
+                HomeMode.STANDARD_GRID
+            }
             return state.copy(
                 categories = sanitizedCategories,
                 assignments = state.assignments.filterKeys { LauncherInputValidator.isSafePackageIdentifier(it) },
@@ -344,7 +350,25 @@ class LauncherStorage(context: Context) {
                 homeIconSizeDp = LauncherInputValidator.clampIconSizeDp(state.homeIconSizeDp),
                 drawerIconSizeDp = LauncherInputValidator.clampIconSizeDp(state.drawerIconSizeDp),
                 recentAppPackages = state.recentAppPackages.filter { LauncherInputValidator.isSafePackageIdentifier(it) }.distinct().take(16),
-                homePageCount = state.homePageCount.coerceIn(1, 12),
+                homePageCount = clampedPages,
+                mainHomePageIndex = state.mainHomePageIndex.coerceIn(0, clampedPages - 1),
+                minimalMode = resolvedHomeMode == HomeMode.MINIMAL_TEXT,
+                homeMode = resolvedHomeMode,
+                minimalPinnedPackages = state.minimalPinnedPackages
+                    .filter { LauncherInputValidator.isSafePackageIdentifier(it) }
+                    .distinct()
+                    .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS),
+                minimalCustomTextColor = LauncherInputValidator.sanitizeOpaqueColorArgb(
+                    state.minimalCustomTextColor,
+                    0xFFFFFFFFL
+                ),
+                drawerFilterIntensityPercent = LauncherInputValidator.clampFilterIntensityPercent(
+                    state.drawerFilterIntensityPercent
+                ),
+                drawerFilterCustomColor = LauncherInputValidator.sanitizeOpaqueColorArgb(
+                    state.drawerFilterCustomColor,
+                    0xFF141824L
+                ),
                 homeAppPositions = sanitizedPositions,
                 homeFolders = sanitizedHomeFolders,
                 homeGridCols = clampedCols,
@@ -417,6 +441,22 @@ class LauncherStorage(context: Context) {
                 put("dockGridRows", s.dockGridRows)
                 put("drawerStyle", s.drawerStyle.id)
                 put("minimalMode", s.minimalMode)
+                put("homeMode", s.homeMode.id)
+                put("mainHomePageIndex", s.mainHomePageIndex)
+                put("minimalPinnedPackages", JSONArray(s.minimalPinnedPackages))
+                put("minimalShowClock", s.minimalShowClock)
+                put("minimalShowDate", s.minimalShowDate)
+                put("minimalShowWeather", s.minimalShowWeather)
+                put("minimalHorizontalAlign", s.minimalHorizontalAlign.id)
+                put("minimalAlignFromBottom", s.minimalAlignFromBottom)
+                put("minimalTextColorMode", s.minimalTextColorMode.id)
+                put("minimalCustomTextColor", s.minimalCustomTextColor)
+                put("drawerBackgroundFilter", s.drawerBackgroundFilter.id)
+                put("drawerFilterIntensityPercent", s.drawerFilterIntensityPercent)
+                put("drawerFilterCustomColor", s.drawerFilterCustomColor)
+                put("iconShape", s.iconShape.id)
+                put("useThemedIcons", s.useThemedIcons)
+                put("fontStyle", s.fontStyle.id)
                 put("enableBlurBehindOverlays", s.enableBlurBehindOverlays)
                 put("surfaceConfig", serializeSurfaceConfigObj(s.surfaceConfig))
                 put("showLayoutSwitchQuickSetting", s.showLayoutSwitchQuickSetting)
@@ -509,6 +549,28 @@ class LauncherStorage(context: Context) {
                     drawerStyle = drawerStyle,
                     useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
                     minimalMode = root.optBoolean("minimalMode", false),
+                    homeMode = if (root.has("homeMode")) {
+                        HomeMode.fromId(optNullableString(root, "homeMode"))
+                    } else if (root.optBoolean("minimalMode", false)) {
+                        HomeMode.MINIMAL_TEXT
+                    } else {
+                        HomeMode.STANDARD_GRID
+                    },
+                    mainHomePageIndex = root.optInt("mainHomePageIndex", 0),
+                    minimalPinnedPackages = parseStringListArray(root.optJSONArray("minimalPinnedPackages")),
+                    minimalShowClock = root.optBoolean("minimalShowClock", true),
+                    minimalShowDate = root.optBoolean("minimalShowDate", true),
+                    minimalShowWeather = root.optBoolean("minimalShowWeather", true),
+                    minimalHorizontalAlign = MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign")),
+                    minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
+                    minimalTextColorMode = MinimalTextColorMode.fromId(optNullableString(root, "minimalTextColorMode")),
+                    minimalCustomTextColor = root.optLong("minimalCustomTextColor", 0xFFFFFFFFL),
+                    drawerBackgroundFilter = DrawerBackgroundFilter.fromId(optNullableString(root, "drawerBackgroundFilter")),
+                    drawerFilterIntensityPercent = root.optInt("drawerFilterIntensityPercent", 60),
+                    drawerFilterCustomColor = root.optLong("drawerFilterCustomColor", 0xFF141824L),
+                    iconShape = AppIconShape.fromId(optNullableString(root, "iconShape")),
+                    useThemedIcons = root.optBoolean("useThemedIcons", false),
+                    fontStyle = LauncherFontStyle.fromId(optNullableString(root, "fontStyle")),
                     enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
                     surfaceConfig = parseSurfaceConfigObj(root.optJSONObject("surfaceConfig")),
                     showLayoutSwitchQuickSetting = root.optBoolean("showLayoutSwitchQuickSetting", true),

@@ -35,11 +35,89 @@ enum class LauncherThemeMode(
 ) {
     SYSTEM("system", "System Default", "Follow device light or dark setting"),
     DARK("dark", "Dark", "True black OLED theme"),
-    LIGHT("light", "Light", "Clean high-contrast light theme");
+    LIGHT("light", "Light", "Clean high-contrast light theme"),
+    SCHEDULED("scheduled", "Scheduled", "Dark from 7:00 PM to 7:00 AM");
 
     companion object {
         fun fromId(id: String?): LauncherThemeMode =
             entries.firstOrNull { it.id == id } ?: DARK
+    }
+}
+
+enum class HomeMode(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    STANDARD_GRID("standard_grid", "Standard Grid", "Pages, folders, widgets, and Dock"),
+    MINIMAL_TEXT("minimal_text", "Minimal Text", "Clean text favorites with zero clutter");
+
+    companion object {
+        fun fromId(id: String?): HomeMode =
+            entries.firstOrNull { it.id == id } ?: STANDARD_GRID
+    }
+}
+
+enum class MinimalHorizontalAlign(val id: String, val title: String) {
+    LEFT("left", "Left"),
+    CENTER("center", "Center"),
+    RIGHT("right", "Right");
+
+    companion object {
+        fun fromId(id: String?): MinimalHorizontalAlign =
+            entries.firstOrNull { it.id == id } ?: LEFT
+    }
+}
+
+enum class MinimalTextColorMode(val id: String, val title: String) {
+    AUTO("auto", "Auto (Default)"),
+    CUSTOM("custom", "Custom");
+
+    companion object {
+        fun fromId(id: String?): MinimalTextColorMode =
+            entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
+enum class DrawerBackgroundFilter(
+    val id: String,
+    val title: String,
+    val supportsCustomColor: Boolean
+) {
+    NONE("none", "None", false),
+    MONOCHROME("monochrome", "Monochrome", false),
+    FROSTED_GLASS("frosted_glass", "Frosted Glass", true),
+    GRADIENT("gradient", "Gradient", true),
+    VIGNETTE("vignette", "Vignette", true);
+
+    companion object {
+        fun fromId(id: String?): DrawerBackgroundFilter =
+            entries.firstOrNull { it.id == id } ?: NONE
+    }
+}
+
+enum class AppIconShape(val id: String, val title: String) {
+    SYSTEM_DEFAULT("system", "System Default"),
+    CIRCLE("circle", "Circle"),
+    SQUIRCLE("squircle", "Squircle"),
+    ROUNDED_SQUARE("rounded_square", "Rounded Square"),
+    TEARDROP("teardrop", "Teardrop");
+
+    companion object {
+        fun fromId(id: String?): AppIconShape =
+            entries.firstOrNull { it.id == id } ?: SYSTEM_DEFAULT
+    }
+}
+
+enum class LauncherFontStyle(val id: String, val title: String) {
+    SYSTEM("system", "System"),
+    SANS_CLEAN("sans", "Geometric Sans"),
+    SERIF("serif", "Serif"),
+    MONOSPACE("mono", "Monospace");
+
+    companion object {
+        fun fromId(id: String?): LauncherFontStyle =
+            entries.firstOrNull { it.id == id } ?: SYSTEM
     }
 }
 
@@ -336,6 +414,22 @@ data class LauncherStateData(
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     val useDrawerFolders: Boolean = false,
     val minimalMode: Boolean = false,
+    val homeMode: HomeMode = HomeMode.STANDARD_GRID,
+    val mainHomePageIndex: Int = 0,
+    val minimalPinnedPackages: List<String> = emptyList(),
+    val minimalShowClock: Boolean = true,
+    val minimalShowDate: Boolean = true,
+    val minimalShowWeather: Boolean = true,
+    val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
+    val minimalAlignFromBottom: Boolean = false,
+    val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
+    val minimalCustomTextColor: Long = 0xFFFFFFFFL,
+    val drawerBackgroundFilter: DrawerBackgroundFilter = DrawerBackgroundFilter.NONE,
+    val drawerFilterIntensityPercent: Int = 60,
+    val drawerFilterCustomColor: Long = 0xFF141824L,
+    val iconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val useThemedIcons: Boolean = false,
+    val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     val enableBlurBehindOverlays: Boolean = true,
     val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,

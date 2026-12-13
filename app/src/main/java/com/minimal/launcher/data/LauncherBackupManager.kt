@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  */
 object LauncherBackupManager {
 
-    const val BACKUP_SCHEMA_VERSION = 2
+    const val BACKUP_SCHEMA_VERSION = 3
     private const val ZIP_ENTRY_NAME = "launcher_backup.json"
 
     data class BackupImportResult(
@@ -42,6 +42,22 @@ object LauncherBackupManager {
             put("surfaceConfig", LauncherStorage.serializeSurfaceConfigObj(s.surfaceConfig))
             put("showLayoutSwitchQuickSetting", s.showLayoutSwitchQuickSetting)
             put("minimalMode", s.minimalMode)
+            put("homeMode", s.homeMode.id)
+            put("mainHomePageIndex", s.mainHomePageIndex)
+            put("minimalPinnedPackages", JSONArray(s.minimalPinnedPackages))
+            put("minimalShowClock", s.minimalShowClock)
+            put("minimalShowDate", s.minimalShowDate)
+            put("minimalShowWeather", s.minimalShowWeather)
+            put("minimalHorizontalAlign", s.minimalHorizontalAlign.id)
+            put("minimalAlignFromBottom", s.minimalAlignFromBottom)
+            put("minimalTextColorMode", s.minimalTextColorMode.id)
+            put("minimalCustomTextColor", s.minimalCustomTextColor)
+            put("drawerBackgroundFilter", s.drawerBackgroundFilter.id)
+            put("drawerFilterIntensityPercent", s.drawerFilterIntensityPercent)
+            put("drawerFilterCustomColor", s.drawerFilterCustomColor)
+            put("iconShape", s.iconShape.id)
+            put("useThemedIcons", s.useThemedIcons)
+            put("fontStyle", s.fontStyle.id)
             put("iconPackMode", s.iconPackMode.id)
             put("iconPackTonePercent", s.iconPackTonePercent)
             put("iconPackUseMaterialYou", s.iconPackUseMaterialYou)
@@ -389,6 +405,28 @@ object LauncherBackupManager {
                 drawerStyle = drawerStyle,
                 useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
                 minimalMode = root.optBoolean("minimalMode", false),
+                homeMode = if (root.has("homeMode")) {
+                    HomeMode.fromId(LauncherStorage.optNullableString(root, "homeMode"))
+                } else if (root.optBoolean("minimalMode", false)) {
+                    HomeMode.MINIMAL_TEXT
+                } else {
+                    HomeMode.STANDARD_GRID
+                },
+                mainHomePageIndex = root.optInt("mainHomePageIndex", 0),
+                minimalPinnedPackages = readStringList(root.optJSONArray("minimalPinnedPackages")),
+                minimalShowClock = root.optBoolean("minimalShowClock", true),
+                minimalShowDate = root.optBoolean("minimalShowDate", true),
+                minimalShowWeather = root.optBoolean("minimalShowWeather", true),
+                minimalHorizontalAlign = MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign")),
+                minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
+                minimalTextColorMode = MinimalTextColorMode.fromId(LauncherStorage.optNullableString(root, "minimalTextColorMode")),
+                minimalCustomTextColor = root.optLong("minimalCustomTextColor", 0xFFFFFFFFL),
+                drawerBackgroundFilter = DrawerBackgroundFilter.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundFilter")),
+                drawerFilterIntensityPercent = root.optInt("drawerFilterIntensityPercent", 60),
+                drawerFilterCustomColor = root.optLong("drawerFilterCustomColor", 0xFF141824L),
+                iconShape = AppIconShape.fromId(LauncherStorage.optNullableString(root, "iconShape")),
+                useThemedIcons = root.optBoolean("useThemedIcons", false),
+                fontStyle = LauncherFontStyle.fromId(LauncherStorage.optNullableString(root, "fontStyle")),
                 enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
                 surfaceConfig = LauncherStorage.parseSurfaceConfigObj(root.optJSONObject("surfaceConfig")),
                 showLayoutSwitchQuickSetting = root.optBoolean("showLayoutSwitchQuickSetting", true),

@@ -118,6 +118,7 @@ import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeFolderStyle
+import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.media.NowPlayingState
@@ -320,7 +321,11 @@ fun HomeScreen(
     onDockRowBoundsChanged: (Rect) -> Unit = {},
     suppressDockIconsForMorph: Boolean = false,
     onDrawerPullProgress: (Float) -> Unit = {},
-    onDrawerPullEnd: (Boolean) -> Unit = {}
+    onDrawerPullEnd: (Boolean) -> Unit = {},
+    homeReturnTrigger: Int = 0,
+    onSetMainHomePage: (Int) -> Unit = {},
+    onSwitchToStandardGrid: () -> Unit = { onToggleMinimalMode(false) },
+    onRefreshWeather: () -> Unit = {}
 ) {
     var showHomeMenuSheet by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
@@ -424,8 +429,15 @@ fun HomeScreen(
     val gridRows = uiState.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
 
     val pageCount = uiState.homePageCount.coerceAtLeast(1)
-    val pagerState = rememberPagerState(pageCount = { pageCount })
+    val mainPageIdx = uiState.effectiveMainHomePageIndex
+    val pagerState = rememberPagerState(initialPage = mainPageIdx, pageCount = { pageCount })
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(homeReturnTrigger, mainPageIdx, pageCount) {
+        if (homeReturnTrigger > 0) {
+            pagerState.animateScrollToPage(mainPageIdx.coerceIn(0, pageCount - 1))
+        }
+    }
 
     val currentActiveWidgetResizeId by rememberUpdatedState(activeWidgetResizeId)
     val currentOnExternalDragConsumed by rememberUpdatedState(onExternalDragConsumed)
@@ -882,8 +894,10 @@ fun HomeScreen(
                 isHomeSelectionMode,
                 uiState.swipeUpAction,
                 uiState.swipeDownAction,
-                uiState.doubleTapAction
+                uiState.doubleTapAction,
+                uiState.homeMode
             ) {
+                if (uiState.homeMode == HomeMode.MINIMAL_TEXT) return@pointerInput
                 val thresholdPx = 68.dp.toPx()
                 val tapSlopPx = 18.dp.toPx()
                 val longPressMs = viewConfiguration.longPressTimeoutMillis
@@ -1054,8 +1068,24 @@ fun HomeScreen(
         ) {
             WallpaperBackground(
                 wallpaper = wallpaper,
-                revision = uiState.wallpaperRevision
+                revision = uiState.wallpaperRevision,
+                rawWallpaper = true
             )
+
+            if (uiState.homeMode == HomeMode.MINIMAL_TEXT) {
+                MinimalHomeContent(
+                    uiState = uiState,
+                    onLaunchApp = onLaunchApp,
+                    onOpenSettings = onOpenSettings,
+                    onOpenHomeSettings = onOpenHomeSettings,
+                    onSwitchToStandardGrid = onSwitchToStandardGrid,
+                    onOpenWallpaperPicker = { showWallpaperPicker = true },
+                    onRefreshWeather = onRefreshWeather,
+                    onGesture = onGesture,
+                    onDrawerPullProgress = onDrawerPullProgress,
+                    onDrawerPullEnd = onDrawerPullEnd
+                )
+            } else {
 
             if (editFrameAlpha > 0.01f) {
                 Box(
@@ -1105,43 +1135,29 @@ fun HomeScreen(
                                 vertical = uiState.spacingConfig.home.verticalMarginDp.dp
                             )
                     ) {
-                // Top action / selection header bar (built-in clock removed in favor of widgets)
-                if (isHomeSelectionMode || !isHomeEditMode) {
+                // Top selection header bar (Settings shortcut removed from Home UI; accessible via empty-space long press or gestures)
+                if (isHomeSelectionMode) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.CenterEnd
                     ) {
-                        if (!isHomeEditMode && !isHomeSelectionMode) {
-                            IconButton(
-                                onClick = onOpenSettings
-                            ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { selectedHomePackages = emptySet() }) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = "Launcher Settings",
-                                    tint = Color(0xFFA1A1AA)
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Cancel selection",
+                                    tint = Color.White
                                 )
                             }
-                        }
-
-                        if (isHomeSelectionMode) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = { selectedHomePackages = emptySet() }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Cancel selection",
-                                        tint = Color.White
-                                    )
-                                }
-                                Text(
-                                    text = "${selectedHomePackages.size} selected · Tap apps or drag",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color(0xFFF4F4F5),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            Text(
+                                text = "${selectedHomePackages.size} selected · Tap apps or drag",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color(0xFFF4F4F5),
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1403,7 +1419,7 @@ fun HomeScreen(
                                     row = displayRow,
                                     cellWidthPx = cellWidthPx,
                                     cellHeightPx = cellHeightPx,
-                                    minimalMode = uiState.minimalMode,
+                                    minimalMode = false,
                                     showLabels = uiState.showHomeLabels,
                                     isDropTargetHovered = hoveredHomeFolderId == folder.id,
                                     selectedPackages = selectedHomePackages,
@@ -1481,7 +1497,7 @@ fun HomeScreen(
                                         row = displayRow,
                                         cellWidthPx = cellWidthPx,
                                         cellHeightPx = cellHeightPx,
-                                        minimalMode = uiState.minimalMode,
+                                        minimalMode = false,
                                         showLabels = uiState.showHomeLabels,
                                         cellPaddingDp = uiState.spacingConfig.home.cellSpacingDp.dp,
                                         iconLabelGapDp = uiState.spacingConfig.home.iconLabelGapDp.dp,
@@ -1678,7 +1694,7 @@ fun HomeScreen(
                                                     DockDropSlotIndicator(
                                                         iconSize = clampedDockSize,
                                                         previewApp = activeDrag?.leadApp,
-                                                        minimalMode = uiState.minimalMode,
+                                                        minimalMode = false,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 } else {
@@ -1689,7 +1705,7 @@ fun HomeScreen(
                                                         iconSize = clampedDockSize,
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
-                                                        minimalMode = uiState.minimalMode,
+                                                        minimalMode = false,
                                                         showLabels = uiState.showDockLabels,
                                                         modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
@@ -1731,7 +1747,7 @@ fun HomeScreen(
                                                     DockDropSlotIndicator(
                                                         iconSize = clampedDockSize,
                                                         previewApp = activeDrag?.leadApp,
-                                                        minimalMode = uiState.minimalMode,
+                                                        minimalMode = false,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 } else if (app != null) {
@@ -1742,7 +1758,7 @@ fun HomeScreen(
                                                         iconSize = clampedDockSize,
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
-                                                        minimalMode = uiState.minimalMode,
+                                                        minimalMode = false,
                                                         showLabels = uiState.showDockLabels,
                                                         modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
@@ -1812,9 +1828,10 @@ fun HomeScreen(
         }
         }
         }
+        }
 
         // Home Edit Top Controls (outside zoomed canvas)
-        if (isHomeEditMode && !isHomeSelectionMode && activeHomeDrag == null) {
+        if (uiState.homeMode == HomeMode.STANDARD_GRID && isHomeEditMode && !isHomeSelectionMode && activeHomeDrag == null) {
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1839,6 +1856,22 @@ fun HomeScreen(
                             color = TextPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
+                    }
+                    val isMainPage = pagerState.currentPage == mainPageIdx
+                    if (pageCount > 1) {
+                        Surface(
+                            onClick = { onSetMainHomePage(pagerState.currentPage) },
+                            shape = CircleShape,
+                            color = if (isMainPage) AccentWhite else SurfaceDark.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, if (isMainPage) AccentWhite else HairlineBorder)
+                        ) {
+                            Text(
+                                text = if (isMainPage) "Main" else "Set Main",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isMainPage) PureBlack else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                     Surface(
                         onClick = { onToggleMinimalMode(!uiState.minimalMode) },
@@ -1938,7 +1971,7 @@ fun HomeScreen(
         }
 
         // Home Edit Bottom Options (Wallpaper, Widgets / Shortcuts, Launcher Settings in exact left-to-right order)
-        if (isHomeEditMode && !isHomeSelectionMode && activeHomeDrag == null && activeWidgetResizeId == null) {
+        if (uiState.homeMode == HomeMode.STANDARD_GRID && isHomeEditMode && !isHomeSelectionMode && activeHomeDrag == null && activeWidgetResizeId == null) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = SurfaceDark.copy(alpha = 0.94f),
@@ -2033,7 +2066,7 @@ fun HomeScreen(
                 folder = openedHomeFolder,
                 apps = folderApps,
                 iconSize = uiState.drawerIconSizeDp.dp,
-                minimalMode = uiState.minimalMode,
+                minimalMode = false,
                 transparencyPercent = uiState.drawerTransparencyPercent,
                 containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
                 gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,

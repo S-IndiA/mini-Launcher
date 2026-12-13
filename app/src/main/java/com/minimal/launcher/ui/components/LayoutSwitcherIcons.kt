@@ -20,7 +20,7 @@ import com.minimal.launcher.ui.theme.AccentWhite
 /**
  * Renders distinct layout switcher icons for each drawer layout mode:
  * - Category: standard folder silhouette
- * - Tabs: sticky folder icon with a top-right bookmark ribbon accent
+ * - Tabs: folder icon overlaid with horizontal left-and-right arrows (← →)
  * - Horizontal: clean stylized 'H'
  * - Vertical: clean stylized 'V'
  */
@@ -56,12 +56,12 @@ fun LayoutModeIcon(
 
             AppDrawerStyle.TAB -> {
                 val folderPath = Path().apply {
-                    moveTo(w * 0.10f, h * 0.26f)
-                    lineTo(w * 0.38f, h * 0.26f)
-                    lineTo(w * 0.48f, h * 0.35f)
-                    lineTo(w * 0.86f, h * 0.35f)
-                    lineTo(w * 0.86f, h * 0.82f)
-                    lineTo(w * 0.10f, h * 0.82f)
+                    moveTo(w * 0.10f, h * 0.22f)
+                    lineTo(w * 0.38f, h * 0.22f)
+                    lineTo(w * 0.48f, h * 0.32f)
+                    lineTo(w * 0.90f, h * 0.32f)
+                    lineTo(w * 0.90f, h * 0.80f)
+                    lineTo(w * 0.10f, h * 0.80f)
                     close()
                 }
                 drawPath(
@@ -69,16 +69,17 @@ fun LayoutModeIcon(
                     color = tint,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
-                // Top-right sticky bookmark ribbon accent
-                val ribbon = Path().apply {
-                    moveTo(w * 0.62f, h * 0.16f)
-                    lineTo(w * 0.82f, h * 0.16f)
-                    lineTo(w * 0.82f, h * 0.52f)
-                    lineTo(w * 0.72f, h * 0.43f)
-                    lineTo(w * 0.62f, h * 0.52f)
-                    close()
-                }
-                drawPath(path = ribbon, color = tint)
+                // Horizontal left-and-right arrows inside the folder indicating tab switching
+                val arrowY = h * 0.56f
+                val arrowL = w * 0.24f
+                val arrowR = w * 0.76f
+                val head = minOf(w, h) * 0.13f
+                val arrowStroke = strokeWidth * 0.95f
+                drawLine(tint, Offset(arrowL, arrowY), Offset(arrowR, arrowY), strokeWidth = arrowStroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(arrowL + head, arrowY - head * 0.85f), Offset(arrowL, arrowY), strokeWidth = arrowStroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(arrowL + head, arrowY + head * 0.85f), Offset(arrowL, arrowY), strokeWidth = arrowStroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(arrowR - head, arrowY - head * 0.85f), Offset(arrowR, arrowY), strokeWidth = arrowStroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(arrowR - head, arrowY + head * 0.85f), Offset(arrowR, arrowY), strokeWidth = arrowStroke, cap = StrokeCap.Round)
             }
 
             AppDrawerStyle.HORIZONTAL_GRID -> {

@@ -71,8 +71,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.ChangelogCatalog
+import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.GestureAction
+import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.SpacingEditorTarget
@@ -269,9 +271,30 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val targetWindowBlurPx = if (
+                    uiState.setupCompleted &&
+                    uiState.drawerBackgroundFilter == DrawerBackgroundFilter.FROSTED_GLASS &&
+                    uiState.wallpaperId == LauncherWallpaper.SYSTEM.id &&
+                    drawerProgress > 0.1f
+                ) {
+                    ((uiState.drawerFilterIntensityPercent.coerceIn(0, 100) / 100f) * 48f * drawerProgress)
+                        .roundToInt()
+                        .coerceIn(0, 64)
+                } else {
+                    0
+                }
+                LaunchedEffect(targetWindowBlurPx) {
+                    runCatching {
+                        window.setBackgroundBlurRadius(targetWindowBlurPx)
+                    }
+                }
+            }
+
             MinimalLauncherTheme(
                 themeMode = uiState.themeMode,
-                surfaceConfig = uiState.surfaceConfig
+                surfaceConfig = uiState.surfaceConfig,
+                fontStyle = uiState.fontStyle
             ) {
 
                 LaunchedEffect(pendingWidgetPicker) {
@@ -322,7 +345,9 @@ class MainActivity : ComponentActivity() {
                     LocalIconPackStyle provides IconPackStyle(
                         mode = uiState.iconPackMode,
                         tonePercent = uiState.iconPackTonePercent,
-                        useMaterialYou = uiState.iconPackUseMaterialYou
+                        useMaterialYou = uiState.iconPackUseMaterialYou,
+                        iconShape = uiState.iconShape,
+                        useThemedIcons = uiState.useThemedIcons
                     )
                 ) {
 
@@ -560,7 +585,14 @@ class MainActivity : ComponentActivity() {
                                                 GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
                                                 GestureAction.OPEN_SETTINGS -> openSettings()
                                                 GestureAction.EDIT_HOME -> homeEditTrigger += 1
-                                                GestureAction.TOGGLE_MINIMAL_MODE -> viewModel.setMinimalMode(!uiState.minimalMode)
+                                                GestureAction.TOGGLE_MINIMAL_MODE -> {
+                                                    val nextHomeMode = if (uiState.homeMode == HomeMode.MINIMAL_TEXT) {
+                                                        HomeMode.STANDARD_GRID
+                                                    } else {
+                                                        HomeMode.MINIMAL_TEXT
+                                                    }
+                                                    viewModel.setHomeMode(nextHomeMode)
+                                                }
                                                 GestureAction.LAUNCH_APP -> {
                                                     val targetPkg = uiState.gestureAppTargets.values.firstOrNull()
                                                     val targetApp = uiState.visibleApps.firstOrNull { it.packageName == targetPkg }
@@ -593,7 +625,11 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onDrawerPullEnd = { shouldOpen ->
                                             if (shouldOpen) openDrawerAnimated() else closeDrawerAnimated()
-                                        }
+                                        },
+                                        homeReturnTrigger = homePressCount,
+                                        onSetMainHomePage = viewModel::setMainHomePageIndex,
+                                        onSwitchToStandardGrid = { viewModel.setHomeMode(HomeMode.STANDARD_GRID) },
+                                        onRefreshWeather = { viewModel.refreshMinimalWeather(force = true) }
                                     )
                                 }
                             }
@@ -754,6 +790,12 @@ class MainActivity : ComponentActivity() {
                             SpacingOverlayEditor(
                                 target = editorTarget,
                                 spacingConfig = uiState.spacingConfig,
+                                homeGridCols = uiState.homeGridCols,
+                                homeGridRows = uiState.homeGridRows,
+                                drawerGridCols = uiState.drawerGridCols,
+                                drawerGridRows = uiState.drawerGridRows,
+                                onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
+                                onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
                                 onUpdateHomeSpacing = viewModel::updateHomeSpacing,
                                 onResetHomeSpacing = viewModel::resetHomeSpacing,
                                 onUpdateFolderSpacing = viewModel::updateFolderSpacing,
@@ -1002,6 +1044,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshApps()
+        viewModel.refreshMinimalWeather(force = false)
         nowPlayingController.refreshSessions()
     }
 

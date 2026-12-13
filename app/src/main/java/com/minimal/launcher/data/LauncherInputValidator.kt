@@ -10,6 +10,7 @@ object LauncherInputValidator {
     const val MAX_CONTAINER_NAME_LENGTH = 32
     const val MIN_ICON_SIZE_DP = 20
     const val MAX_ICON_SIZE_DP = 80
+    const val MAX_MINIMAL_PINNED_APPS = 8
 
     private val bidiOrControlRegex = Regex("[\\p{Cc}\\p{Cf}]")
     private val whitespaceRegex = Regex("\\s+")
@@ -29,6 +30,13 @@ object LauncherInputValidator {
         if (value.isNaN() || value.isInfinite()) 0.5f else value.coerceIn(0f, 1f)
 
     fun clampOpaquePercent(value: Int): Int = value.coerceIn(0, 100)
+
+    fun clampFilterIntensityPercent(value: Int): Int = value.coerceIn(0, 100)
+
+    fun sanitizeOpaqueColorArgb(value: Long, fallback: Long = 0xFFFFFFFFL): Long {
+        if (value == 0L) return fallback
+        return (value or 0xFF000000L) and 0xFFFFFFFFL
+    }
 
     fun clampHomeSpacing(config: HomeSpacingConfig): HomeSpacingConfig = config.copy(
         horizontalMarginDp = config.horizontalMarginDp.coerceIn(0, 48),

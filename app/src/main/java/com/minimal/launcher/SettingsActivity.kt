@@ -163,13 +163,16 @@ class SettingsActivity : ComponentActivity() {
 
             MinimalLauncherTheme(
                 themeMode = uiState.themeMode,
-                surfaceConfig = uiState.surfaceConfig
+                surfaceConfig = uiState.surfaceConfig,
+                fontStyle = uiState.fontStyle
             ) {
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
                         mode = uiState.iconPackMode,
                         tonePercent = uiState.iconPackTonePercent,
-                        useMaterialYou = uiState.iconPackUseMaterialYou
+                        useMaterialYou = uiState.iconPackUseMaterialYou,
+                        iconShape = uiState.iconShape,
+                        useThemedIcons = uiState.useThemedIcons
                     )
                 ) {
                     SettingsScreen(
@@ -194,10 +197,27 @@ class SettingsActivity : ComponentActivity() {
                         onFolderTransparencyChange = controller::setFolderTransparencyPercent,
                         onSelectFolderSortMode = controller::setFolderSortMode,
                         onSelectDrawerBackgroundMode = controller::setDrawerBackgroundMode,
+                        onSelectDrawerBackgroundFilter = controller::setDrawerBackgroundFilter,
+                        onDrawerFilterIntensityChange = controller::setDrawerFilterIntensityPercent,
+                        onSetDrawerFilterCustomColor = controller::setDrawerFilterCustomColor,
                         onSelectIconPack = controller::setIconPackMode,
                         onIconPackToneChange = controller::setIconPackTonePercent,
                         onIconPackMaterialYouChange = controller::setIconPackUseMaterialYou,
                         onSelectThirdPartyIconPack = controller::setThirdPartyIconPack,
+                        onSelectIconShape = controller::setIconShape,
+                        onToggleUseThemedIcons = controller::setUseThemedIcons,
+                        onSelectFontStyle = controller::setFontStyle,
+                        onSelectHomeMode = controller::setHomeMode,
+                        onSetMainHomePage = controller::setMainHomePageIndex,
+                        onToggleMinimalPinnedPackage = controller::toggleMinimalPinnedPackage,
+                        onMoveMinimalPinnedApp = controller::moveMinimalPinnedApp,
+                        onToggleMinimalShowClock = controller::setMinimalShowClock,
+                        onToggleMinimalShowDate = controller::setMinimalShowDate,
+                        onToggleMinimalShowWeather = controller::setMinimalShowWeather,
+                        onSelectMinimalHorizontalAlign = controller::setMinimalHorizontalAlign,
+                        onToggleMinimalAlignFromBottom = controller::setMinimalAlignFromBottom,
+                        onSelectMinimalTextColorMode = controller::setMinimalTextColorMode,
+                        onSetMinimalCustomTextColor = controller::setMinimalCustomTextColor,
                         onDockIconSizeChange = controller::setDockIconSizeDp,
                         onHomeIconSizeChange = controller::setHomeIconSizeDp,
                         onDrawerIconSizeChange = controller::setDrawerIconSizeDp,
@@ -240,6 +260,9 @@ class SettingsActivity : ComponentActivity() {
                         onSelectWorkProfileMode = controller::setWorkProfileMode,
                         onToggleWorkProfileInHvAsFolder = controller::setWorkProfileInHvAsFolder,
                         onToggleWorkFirstInHvMode = controller::setWorkFirstInHvMode,
+                        onReorderCategory = controller::reorderCategory,
+                        onReorderTabCategory = controller::reorderTabCategory,
+                        onReorderHvDrawerItem = controller::reorderHvDrawerItem,
                         onUpdateHomeSpacing = controller::updateHomeSpacing,
                         onResetHomeSpacing = controller::resetHomeSpacing,
                         onUpdateFolderSpacing = controller::updateFolderSpacing,

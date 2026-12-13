@@ -3,14 +3,20 @@ package com.minimal.launcher.ui
 import android.content.pm.ApplicationInfo
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.AppIconShape
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherThemeMode
+import com.minimal.launcher.data.MinimalHorizontalAlign
+import com.minimal.launcher.data.MinimalTextColorMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -384,14 +390,24 @@ class LauncherUiStateTest {
         }
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId(null))
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId("unknown_section"))
+        assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.fromId("app_drawer"))
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.fromId("appearance"))
+        assertEquals(SettingsSubMenu.SYSTEM_UPDATES, SettingsSubMenu.fromId("gestures_system"))
 
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.WALLPAPER.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.THEME.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.ICON_PACK.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.SPACING.parentMenu())
+        assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.DOCK.parentMenu())
+        assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.MINIMAL_APPS.parentMenu())
+        assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.CATEGORY_ORDER.parentMenu())
+        assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.CATEGORIES.parentMenu())
+        assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.HIDDEN_APPS.parentMenu())
+        assertEquals(SettingsSubMenu.SYSTEM_UPDATES, SettingsSubMenu.GESTURES.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.PERSONALIZE.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.LAYOUTS.parentMenu())
-        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.HIDDEN_APPS.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.HOME_SCREEN.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.SYSTEM_UPDATES.parentMenu())
         assertEquals(SettingsSubMenu.DOCK, SettingsSubMenu.DOCK_APPS.parentMenu())
         assertEquals(SettingsSubMenu.CATEGORIES, SettingsSubMenu.CATEGORY_APPS.parentMenu())
         assertEquals(SettingsSubMenu.GESTURES, SettingsSubMenu.GESTURE_ACTION.parentMenu())
@@ -399,10 +415,11 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `LauncherThemeMode fromId maps system dark light and falls back to DARK`() {
+    fun `LauncherThemeMode fromId maps system dark light scheduled and falls back to DARK`() {
         assertEquals(LauncherThemeMode.SYSTEM, LauncherThemeMode.fromId("system"))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("dark"))
         assertEquals(LauncherThemeMode.LIGHT, LauncherThemeMode.fromId("light"))
+        assertEquals(LauncherThemeMode.SCHEDULED, LauncherThemeMode.fromId("scheduled"))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId(null))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("unknown"))
         assertEquals("Categories", AppDrawerStyle.FOLDERS.title)
@@ -507,5 +524,53 @@ class LauncherUiStateTest {
             listOf("shopping", "banking", "unknown"),
             state.tabCategoryGroups().map { it.category.id }
         )
+    }
+
+    @Test
+    fun `resolveHvDrawerFolder opens synthetic work folder in H and V modes`() {
+        val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
+        val stateWithWork = baseState.copy(installedApps = baseState.installedApps + workApp)
+        val resolvedWork = stateWithWork.resolveHvDrawerFolder("__work_profile_folder__")
+        assertEquals("__work_profile_folder__", resolvedWork?.id)
+        assertEquals("Work", resolvedWork?.name)
+        assertEquals(listOf(workApp.packageName), resolvedWork?.packages)
+
+        assertNull(baseState.resolveHvDrawerFolder("__work_profile_folder__"))
+    }
+
+    @Test
+    fun `effectiveBottomAlignedApps is enabled only in Categories and Tab layouts`() {
+        val folders = baseState.copy(drawerStyle = AppDrawerStyle.FOLDERS, bottomAlignedApps = true)
+        val tabs = baseState.copy(drawerStyle = AppDrawerStyle.TAB, bottomAlignedApps = true)
+        val horizontal = baseState.copy(drawerStyle = AppDrawerStyle.HORIZONTAL_GRID, bottomAlignedApps = true)
+        val vertical = baseState.copy(drawerStyle = AppDrawerStyle.VERTICAL_GRID, bottomAlignedApps = true)
+
+        assertTrue(folders.effectiveBottomAlignedApps)
+        assertTrue(tabs.effectiveBottomAlignedApps)
+        assertFalse(horizontal.effectiveBottomAlignedApps)
+        assertFalse(vertical.effectiveBottomAlignedApps)
+    }
+
+    @Test
+    fun `drawer filter supportsCustomColor and minimal Home mode preserves Standard Grid items`() {
+        assertFalse(DrawerBackgroundFilter.NONE.supportsCustomColor)
+        assertFalse(DrawerBackgroundFilter.MONOCHROME.supportsCustomColor)
+        assertTrue(DrawerBackgroundFilter.FROSTED_GLASS.supportsCustomColor)
+        assertTrue(DrawerBackgroundFilter.GRADIENT.supportsCustomColor)
+        assertTrue(DrawerBackgroundFilter.VIGNETTE.supportsCustomColor)
+
+        val minimalHomeState = baseState.copy(
+            homeMode = HomeMode.MINIMAL_TEXT,
+            homePageCount = 3,
+            mainHomePageIndex = 2,
+            minimalPinnedPackages = listOf(bankApp.packageName, shopApp.packageName, hiddenBloat.packageName),
+            minimalHorizontalAlign = MinimalHorizontalAlign.CENTER,
+            minimalTextColorMode = MinimalTextColorMode.CUSTOM,
+            iconShape = AppIconShape.SQUIRCLE,
+            fontStyle = LauncherFontStyle.SERIF
+        )
+        assertEquals(listOf(bankApp, shopApp), minimalHomeState.minimalPinnedApps)
+        assertEquals(2, minimalHomeState.effectiveMainHomePageIndex)
+        assertEquals(listOf(shopApp, bankApp), minimalHomeState.pinnedApps)
     }
 }

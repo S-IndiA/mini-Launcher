@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,11 +12,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import java.io.File
 import java.io.FileOutputStream
 
@@ -78,18 +85,41 @@ object WallpaperStorage {
 fun WallpaperBackground(
     wallpaper: LauncherWallpaper,
     revision: Int = 0,
+    rawWallpaper: Boolean = false,
+    monochromeIntensity: Float = 0f,
+    blurRadiusDp: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDark = LocalLauncherIsDark.current
+    val clampedMono = monochromeIntensity.coerceIn(0f, 1f)
+    val clampedBlur = blurRadiusDp.coerceIn(0f, 36f)
+    val imageColorFilter = remember(clampedMono) {
+        if (clampedMono > 0f) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - clampedMono) })
+        } else {
+            null
+        }
+    }
 
     when (wallpaper) {
         LauncherWallpaper.SYSTEM -> {
-            // Transparent window lets Android's real system/live wallpaper show through;
-            // light scrim keeps white text legible on bright wallpapers.
+            // Transparent window lets Android's real system/live wallpaper show through.
+            val systemScrim = when {
+                clampedMono > 0f -> {
+                    val base = if (isDark) Color(0xFF1A1A1D) else Color(0xFFDADADE)
+                    base.copy(alpha = 0.28f + 0.44f * clampedMono)
+                }
+                rawWallpaper -> Color.Transparent
+                else -> Color.Black.copy(alpha = 0.25f)
+            }
             Box(
                 modifier = modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f))
+                    .then(
+                        if (systemScrim.alpha > 0f) Modifier.background(systemScrim)
+                        else Modifier
+                    )
             )
         }
 
@@ -98,24 +128,45 @@ fun WallpaperBackground(
                 WallpaperStorage.loadCustomBitmap(context)
             }
             if (bitmap != null) {
+                val blurMod = if (clampedBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier.blur(clampedBlur.dp, BlurredEdgeTreatment.Rectangle)
+                } else {
+                    Modifier
+                }
                 Box(modifier = modifier.fillMaxSize()) {
                     Image(
                         bitmap = bitmap,
                         contentDescription = "Custom Wallpaper",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
+                        colorFilter = imageColorFilter,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.30f))
+                            .then(blurMod)
                     )
+                    if (!rawWallpaper) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.30f))
+                        )
+                    }
                 }
             } else {
+                val fallbackScrim = when {
+                    clampedMono > 0f -> {
+                        val base = if (isDark) Color(0xFF1A1A1D) else Color(0xFFDADADE)
+                        base.copy(alpha = 0.28f + 0.44f * clampedMono)
+                    }
+                    rawWallpaper -> Color.Transparent
+                    else -> Color.Black.copy(alpha = 0.25f)
+                }
                 Box(
                     modifier = modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.25f))
+                        .then(
+                            if (fallbackScrim.alpha > 0f) Modifier.background(fallbackScrim)
+                            else Modifier
+                        )
                 )
             }
         }
