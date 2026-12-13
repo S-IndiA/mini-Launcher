@@ -8,7 +8,6 @@ import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
-import com.minimal.launcher.data.ClonedAppEntry
 import com.minimal.launcher.data.ComponentBorderStyle
 import com.minimal.launcher.data.ComponentSurfaceColor
 import com.minimal.launcher.data.ComponentSurfaceConfig
@@ -16,6 +15,7 @@ import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.DrawerSpacingConfig
+import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.GestureAction
@@ -29,11 +29,11 @@ import com.minimal.launcher.data.IconPackMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherBackupManager
 import com.minimal.launcher.data.LauncherHandoverImporter
+import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.LauncherSpacingConfig
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.LauncherThemeMode
-import com.minimal.launcher.data.MAX_CLONES
 import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
@@ -68,6 +68,22 @@ data class TabCategoryGroup(
     val apps: List<InstalledApp>
 )
 
+sealed interface HvSlotItem {
+    val token: String
+
+    data class Folder(
+        val folder: DrawerFolderItem,
+        val apps: List<InstalledApp>,
+        val isWorkFolder: Boolean = false
+    ) : HvSlotItem {
+        override val token: String = "folder:${folder.id}"
+    }
+
+    data class App(val app: InstalledApp) : HvSlotItem {
+        override val token: String = "app:${app.packageName}"
+    }
+}
+
 data class LauncherUiState(
     val isLoading: Boolean = true,
     val setupCompleted: Boolean = false,
@@ -89,10 +105,19 @@ data class LauncherUiState(
     val iconPackUseMaterialYou: Boolean = false,
     val thirdPartyIconPackPackage: String? = null,
     val installedIconPacks: List<ThirdPartyIconPack> = emptyList(),
-    val dockIconSizeDp: Int = 40,
-    val homeIconSizeDp: Int = 34,
-    val drawerIconSizeDp: Int = 40,
+    val dockIconSizeDp: Int = 60,
+    val homeIconSizeDp: Int = 60,
+    val drawerIconSizeDp: Int = 60,
+    val dockIconSizeSameAsHome: Boolean = false,
+    val drawerIconSizeSameAsHome: Boolean = false,
+    val showHomeLabels: Boolean = true,
+    val showDockLabels: Boolean = false,
+    val showDrawerLabels: Boolean = true,
     val showDock: Boolean = true,
+    val nowPlayingEnabled: Boolean = false,
+    val showRecentApps: Boolean = true,
+    val recentAppPackages: List<String> = emptyList(),
+    val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
     val wallpaperId: String = "system",
     val wallpaperRevision: Int = 0,
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
@@ -128,35 +153,43 @@ data class LauncherUiState(
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val workProfileInHvAsFolder: Boolean = false,
     val workFirstInHvMode: Boolean = false,
+    val workProfileQuiet: Boolean = false,
     val workAutoGroupStatus: String = "none",
     val workPreGroupAssignments: Map<String, String> = emptyMap(),
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val hvDrawerOrder: List<String> = emptyList(),
+    val categoryOrder: List<String> = emptyList(),
+    val tabCategoryOrder: List<String> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
-    val clonedApps: List<ClonedAppEntry> = emptyList(),
     val lastSeenChangelogVersionCode: Int = 0,
-    val currentVersionCode: Int = 43,
-    val currentVersionName: String = "0.0.43-beta",
+    val currentVersionCode: Int = 44,
+    val currentVersionName: String = "0.0.44-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
+    val defaultLauncherLabel: String = "System Default",
     val searchQuery: String = "",
     val expandedCategoryId: String? = null
 ) {
+    val effectiveDockIconSizeDp: Int
+        get() = LauncherInputValidator.clampIconSizeDp(
+            if (dockIconSizeSameAsHome) homeIconSizeDp else dockIconSizeDp
+        )
+
+    val effectiveDrawerIconSizeDp: Int
+        get() = LauncherInputValidator.clampIconSizeDp(
+            if (drawerIconSizeSameAsHome) homeIconSizeDp else drawerIconSizeDp
+        )
+
     val visibleApps: List<InstalledApp>
-        get() {
-            val baseVisible = installedApps.filter { it.packageName !in hiddenPackages }
-            if (clonedApps.isEmpty()) return baseVisible
-            val byPkg = baseVisible.associateBy { it.packageName }
-            val cloneInstances = clonedApps.take(MAX_CLONES).mapNotNull { clone ->
-                val source = byPkg[clone.packageName] ?: return@mapNotNull null
-                source.copy(
-                    packageName = "${clone.packageName}#clone_${clone.id}",
-                    label = clone.label,
-                    cloneIndex = clone.profileIndex
-                )
-            }
-            return (baseVisible + cloneInstances).sortedBy { it.label.lowercase() }
-        }
+        get() = installedApps.filter { app ->
+            app.packageName !in hiddenPackages && !(app.isWorkProfile && workProfileQuiet)
+        }.sortedBy { it.label.lowercase() }
+
+    val searchableApps: List<InstalledApp>
+        get() = installedApps.filter { app ->
+            !(app.isWorkProfile && workProfileQuiet)
+        }.sortedBy { it.label.lowercase() }
 
     val personalApps: List<InstalledApp>
         get() = visibleApps.filter { !it.isWorkProfile }
@@ -164,12 +197,28 @@ data class LauncherUiState(
     val workProfileApps: List<InstalledApp>
         get() = visibleApps.filter { it.isWorkProfile }
 
+    val recentApps: List<InstalledApp>
+        get() {
+            if (!showRecentApps) return emptyList()
+            val byPkg = visibleApps.associateBy { it.packageName }
+            return recentAppPackages.mapNotNull { pkg -> byPkg[pkg] }.distinctBy { it.packageName }.take(8)
+        }
+
     val uncategorizedApps: List<InstalledApp>
         get() {
             val validCategoryIds = categories.map { it.id }.toSet()
             return visibleApps.filter { app ->
                 val assigned = assignments[app.packageName]
                 assigned == null || assigned !in validCategoryIds
+            }
+        }
+
+    val unknownCategoryApps: List<InstalledApp>
+        get() {
+            val validCategoryIds = categories.map { it.id }.toSet()
+            return visibleApps.filter { app ->
+                val assigned = assignments[app.packageName]
+                assigned == "unknown" || assigned == null || assigned !in validCategoryIds
             }
         }
 
@@ -204,20 +253,38 @@ data class LauncherUiState(
         return raw.sortedWith(compareBy<InstalledApp> { rank[it.packageName] ?: Int.MAX_VALUE }.thenBy { it.label.lowercase() })
     }
 
+    fun orderedCategoriesForFoldersMode(): List<AppCategory> {
+        val candidates = categories.filter { it.id != "other" && appsForCategory(it.id).isNotEmpty() }
+        return when (folderSortMode) {
+            FolderSortMode.ALPHABETICAL -> candidates.sortedBy { it.name.lowercase() }
+            FolderSortMode.MOST_APPS -> candidates.sortedWith(
+                compareByDescending<AppCategory> { appsForCategory(it.id).size }
+                    .thenBy { it.name.lowercase() }
+            )
+            FolderSortMode.CUSTOM -> {
+                val rank = categoryOrder.withIndex().associate { (i, id) -> id to i }
+                candidates.sortedWith(
+                    compareBy<AppCategory> { rank[it.id] ?: Int.MAX_VALUE }
+                        .thenBy { it.name.lowercase() }
+                )
+            }
+        }
+    }
+
     fun tabCategoryGroups(): List<TabCategoryGroup> {
         val apps = visibleApps.sortedBy { it.label.lowercase() }
         if (apps.isEmpty()) return emptyList()
 
         val baseCategories = categories.ifEmpty { DefaultCategories.initial }
         val byId = baseCategories.associateBy { it.id }
-        val otherCategory = byId["other"] ?: AppCategory(
+        val fallbackCategory = byId["other"] ?: byId["unknown"] ?: AppCategory(
             id = "other",
             name = "Other",
             description = "Apps that don't fit another category"
         )
-        val effectiveCategories = if ("other" in byId) baseCategories else baseCategories + otherCategory
+        val effectiveCategories = if (fallbackCategory.id in byId) baseCategories else baseCategories + fallbackCategory
         val validCategoryIds = effectiveCategories.map { it.id }.toSet()
-        val nonOtherIds = validCategoryIds - "other"
+        val nonFallbackIds = validCategoryIds - setOf("other", "unknown")
 
         val grouped = LinkedHashMap<String, MutableList<InstalledApp>>()
         effectiveCategories.forEach { cat -> grouped[cat.id] = mutableListOf() }
@@ -228,8 +295,8 @@ data class LauncherUiState(
                 packageName = app.packageName,
                 label = app.label,
                 androidCategory = app.androidCategory,
-                availableCategoryIds = nonOtherIds
-            ) ?: "other"
+                availableCategoryIds = nonFallbackIds
+            ) ?: fallbackCategory.id
             grouped.getOrPut(targetId) { mutableListOf() }.add(app)
         }
 
@@ -247,16 +314,88 @@ data class LauncherUiState(
             }
         }
 
+        if (tabCategoryOrder.isNotEmpty()) {
+            val rank = tabCategoryOrder.withIndex().associate { (i, id) -> id to i }
+            return nonEmpty.sortedWith(
+                compareBy<TabCategoryGroup> { rank[it.category.id] ?: Int.MAX_VALUE }
+                    .thenBy { it.category.name.lowercase() }
+            )
+        }
+
         return when (folderSortMode) {
             FolderSortMode.ALPHABETICAL -> nonEmpty.sortedWith(
-                compareBy<TabCategoryGroup> { it.category.id == "other" }
+                compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
                     .thenBy { it.category.name.lowercase() }
             )
             FolderSortMode.MOST_APPS -> nonEmpty.sortedWith(
-                compareBy<TabCategoryGroup> { it.category.id == "other" }
+                compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
                     .thenByDescending { it.apps.size }
                     .thenBy { it.category.name.lowercase() }
             )
+            FolderSortMode.CUSTOM -> {
+                val rank = categoryOrder.withIndex().associate { (i, id) -> id to i }
+                nonEmpty.sortedWith(
+                    compareBy<TabCategoryGroup> { rank[it.category.id] ?: Int.MAX_VALUE }
+                        .thenBy { it.category.name.lowercase() }
+                )
+            }
+        }
+    }
+
+    fun resolvedHvGridEntries(onlyWork: Boolean): List<HvSlotItem> {
+        if (onlyWork) {
+            return workProfileApps.sortedBy { it.label.lowercase() }.map { HvSlotItem.App(it) }
+        }
+        val personal = personalApps.sortedBy { it.label.lowercase() }
+        val byPkg = personal.associateBy { it.packageName }
+        val assignedToFolder = HashSet<String>()
+        val folderItems = drawerFolders.mapNotNull { folder ->
+            val resolvedApps = folder.packages.mapNotNull { byPkg[it] }.distinctBy { it.packageName }
+            if (resolvedApps.isEmpty()) {
+                null
+            } else {
+                resolvedApps.forEach { assignedToFolder.add(it.packageName) }
+                HvSlotItem.Folder(folder = folder, apps = resolvedApps, isWorkFolder = false)
+            }
+        }
+        val looseAppItems = personal
+            .filter { it.packageName !in assignedToFolder }
+            .map { HvSlotItem.App(it) }
+
+        val workFolderItem = if (workProfileApps.isNotEmpty() && workProfileInHvAsFolder) {
+            HvSlotItem.Folder(
+                folder = DrawerFolderItem(
+                    id = "__work_profile_folder__",
+                    name = "Work",
+                    packages = workProfileApps.map { it.packageName }
+                ),
+                apps = workProfileApps,
+                isWorkFolder = true
+            )
+        } else {
+            null
+        }
+
+        val orderRank = hvDrawerOrder.withIndex().associate { (i, token) -> token to i }
+        val sortable = buildList {
+            if (workFolderItem != null && !workFirstInHvMode) add(workFolderItem)
+            addAll(folderItems)
+            addAll(looseAppItems)
+        }.sortedWith(
+            compareBy<HvSlotItem> { orderRank[it.token] ?: Int.MAX_VALUE }
+                .thenBy { it is HvSlotItem.App }
+                .thenBy { item ->
+                    when (item) {
+                        is HvSlotItem.Folder -> item.folder.name.lowercase()
+                        is HvSlotItem.App -> item.app.label.lowercase()
+                    }
+                }
+        )
+
+        return if (workFolderItem != null && workFirstInHvMode) {
+            listOf(workFolderItem) + sortable
+        } else {
+            sortable
         }
     }
 
@@ -392,9 +531,13 @@ class LauncherController private constructor(private val appContext: Application
                 }
             }
             val isDefault = repository.isDefaultLauncher()
+            val defaultLabel = repository.getDefaultLauncherLabel()
+            val workQuiet = repository.isWorkProfileQuiet()
+            val usageRecents = withContext(Dispatchers.IO) { repository.loadRecentUsagePackages(8) }
+            val mergedRecents = (saved.recentAppPackages + usageRecents).distinct().take(12)
 
             _uiState.update {
-                it.copy(
+                val loadedState = it.copy(
                     isLoading = false,
                     setupCompleted = saved.setupCompleted,
                     categories = saved.categories,
@@ -418,7 +561,16 @@ class LauncherController private constructor(private val appContext: Application
                     dockIconSizeDp = saved.dockIconSizeDp,
                     homeIconSizeDp = saved.homeIconSizeDp,
                     drawerIconSizeDp = saved.drawerIconSizeDp,
+                    dockIconSizeSameAsHome = saved.dockIconSizeSameAsHome,
+                    drawerIconSizeSameAsHome = saved.drawerIconSizeSameAsHome,
+                    showHomeLabels = saved.showHomeLabels,
+                    showDockLabels = saved.showDockLabels,
+                    showDrawerLabels = saved.showDrawerLabels,
                     showDock = saved.showDock,
+                    nowPlayingEnabled = saved.nowPlayingEnabled,
+                    showRecentApps = saved.showRecentApps,
+                    recentAppPackages = mergedRecents,
+                    drawerTransitionStyle = saved.drawerTransitionStyle,
                     wallpaperId = saved.wallpaperId,
                     swipeUpAction = saved.swipeUpAction,
                     swipeDownAction = saved.swipeDownAction,
@@ -453,16 +605,23 @@ class LauncherController private constructor(private val appContext: Application
                     workProfileMode = saved.workProfileMode,
                     workProfileInHvAsFolder = saved.workProfileInHvAsFolder,
                     workFirstInHvMode = saved.workFirstInHvMode,
+                    workProfileQuiet = workQuiet,
                     workAutoGroupStatus = saved.workAutoGroupStatus,
                     workPreGroupAssignments = saved.workPreGroupAssignments,
                     spacingConfig = saved.spacingConfig,
                     drawerFolders = saved.drawerFolders,
+                    hvDrawerOrder = saved.hvDrawerOrder,
+                    categoryOrder = saved.categoryOrder,
+                    tabCategoryOrder = saved.tabCategoryOrder,
                     categoryAppOrders = saved.categoryAppOrders,
-                    clonedApps = saved.clonedApps,
                     lastSeenChangelogVersionCode = saved.lastSeenChangelogVersionCode,
                     currentVersionName = updater.currentVersionName(),
-                    isDefaultLauncher = isDefault
+                    isDefaultLauncher = isDefault,
+                    defaultLauncherLabel = defaultLabel
                 )
+                val withWork = applyWorkProfileAutoGrouping(loadedState)
+                val withUnknown = applyUnknownCategoryGrouping(withWork, newlyInstalled = emptySet())
+                pruneEmptyContainers(withUnknown)
             }
         }
     }
@@ -489,12 +648,23 @@ class LauncherController private constructor(private val appContext: Application
             }
 
             val isDefault = repository.isDefaultLauncher()
+            val defaultLabel = repository.getDefaultLauncherLabel()
+            val workQuiet = repository.isWorkProfileQuiet()
+            val usageRecents = withContext(Dispatchers.IO) { repository.loadRecentUsagePackages(8) }
             var shouldPersist = false
             _uiState.update { state ->
+                val mergedRecents = if (usageRecents.isEmpty()) {
+                    state.recentAppPackages
+                } else {
+                    (state.recentAppPackages + usageRecents).distinct().take(12)
+                }
                 val updatedState = state.copy(
                     installedApps = apps,
                     installedIconPacks = packs,
-                    isDefaultLauncher = isDefault
+                    isDefaultLauncher = isDefault,
+                    defaultLauncherLabel = defaultLabel,
+                    workProfileQuiet = workQuiet,
+                    recentAppPackages = mergedRecents
                 )
                 val withNewApps = if (state.autoAddNewAppsToHome && newlyInstalled.isNotEmpty()) {
                     shouldPersist = true
@@ -508,8 +678,10 @@ class LauncherController private constructor(private val appContext: Application
                 }
                 val withWorkGroup = applyWorkProfileAutoGrouping(withNewApps)
                 if (withWorkGroup != withNewApps) shouldPersist = true
-                val pruned = pruneEmptyContainers(withWorkGroup)
-                if (pruned != withWorkGroup) shouldPersist = true
+                val withUnknown = applyUnknownCategoryGrouping(withWorkGroup, newlyInstalled)
+                if (withUnknown != withWorkGroup) shouldPersist = true
+                val pruned = pruneEmptyContainers(withUnknown)
+                if (pruned != withUnknown) shouldPersist = true
                 pruned
             }
             if (shouldPersist) {
@@ -600,6 +772,38 @@ class LauncherController private constructor(private val appContext: Application
         }
     }
 
+    private fun applyUnknownCategoryGrouping(
+        state: LauncherUiState,
+        newlyInstalled: Set<String>
+    ): LauncherUiState {
+        if (!state.setupCompleted || state.installedApps.isEmpty()) return state
+        val validCategoryIds = state.categories.map { it.id }.toSet()
+        val appsNeedingUnknown = state.visibleApps.filter { app ->
+            val currentCat = state.assignments[app.packageName]
+            val unassigned = currentCat == null || currentCat !in validCategoryIds
+            val fresh = app.packageName in newlyInstalled && unassigned
+            unassigned || fresh
+        }
+        if (appsNeedingUnknown.isEmpty()) return state
+        val updatedCategories = if (state.categories.any { it.id == "unknown" }) {
+            state.categories
+        } else {
+            state.categories + AppCategory(
+                id = "unknown",
+                name = "Unknown",
+                description = "Newly installed and uncategorized apps"
+            )
+        }
+        val updatedAssignments = state.assignments.toMutableMap()
+        appsNeedingUnknown.forEach { app ->
+            updatedAssignments[app.packageName] = "unknown"
+        }
+        return state.copy(
+            categories = updatedCategories,
+            assignments = updatedAssignments
+        )
+    }
+
     private fun pruneEmptyContainers(state: LauncherUiState): LauncherUiState {
         if (state.installedApps.isEmpty()) return state
         val visibleSet = state.visibleApps.map { it.packageName }.toSet()
@@ -619,7 +823,7 @@ class LauncherController private constructor(private val appContext: Application
             }
         }
         val updatedCategories = state.categories.filter { cat ->
-            cat.id == "other" || (countsByCat[cat.id] ?: 0) > 0
+            (!state.setupCompleted && cat.id == "other") || (countsByCat[cat.id] ?: 0) > 0
         }
         val remainingCatIds = updatedCategories.map { it.id }.toSet()
         val updatedAssignments = state.assignments.filterKeys { it in visibleSet }
@@ -634,6 +838,8 @@ class LauncherController private constructor(private val appContext: Application
             homeFolders = updatedHomeFolders,
             categories = updatedCategories,
             assignments = updatedAssignments,
+            categoryOrder = state.categoryOrder.filter { it in remainingCatIds },
+            tabCategoryOrder = state.tabCategoryOrder.filter { it in remainingCatIds },
             expandedCategoryId = updatedExpanded
         )
     }
@@ -735,7 +941,7 @@ class LauncherController private constructor(private val appContext: Application
      * Creates a new folder named [name], moves [packageNames] into it, and enables Dynamic Folders mode.
      */
     fun createFolderWithApps(name: String, packageNames: Set<String>) {
-        val cleanName = name.trim()
+        val cleanName = LauncherInputValidator.sanitizeName(name)
         if (cleanName.isEmpty() || packageNames.isEmpty()) return
         val newCategory = AppCategory(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
@@ -744,7 +950,7 @@ class LauncherController private constructor(private val appContext: Application
         )
         _uiState.update { state ->
             val sortedCategories = (state.categories + newCategory).sortedWith(
-                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+                compareBy<AppCategory> { it.id == "other" || it.id == "unknown" }.thenBy { it.name.lowercase() }
             )
             val updatedAssignments = state.assignments.toMutableMap()
             for (pkg in packageNames) {
@@ -755,12 +961,14 @@ class LauncherController private constructor(private val appContext: Application
             } else {
                 AppDrawerStyle.FOLDERS
             }
-            state.copy(
-                categories = sortedCategories,
-                assignments = updatedAssignments,
-                drawerStyle = nextStyle,
-                useDrawerFolders = nextStyle == AppDrawerStyle.FOLDERS,
-                hiddenPackages = state.hiddenPackages - packageNames
+            pruneEmptyContainers(
+                state.copy(
+                    categories = sortedCategories,
+                    assignments = updatedAssignments,
+                    drawerStyle = nextStyle,
+                    useDrawerFolders = nextStyle == AppDrawerStyle.FOLDERS,
+                    hiddenPackages = state.hiddenPackages - packageNames
+                )
             )
         }
         persistCurrentState()
@@ -825,16 +1033,16 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun addCategory(name: String, description: String = "") {
-        val cleanName = name.trim()
+        val cleanName = LauncherInputValidator.sanitizeName(name)
         if (cleanName.isEmpty()) return
         val newCategory = AppCategory(
             id = "custom_${UUID.randomUUID().toString().take(8)}",
             name = cleanName,
-            description = description.trim()
+            description = LauncherInputValidator.sanitizeName(description, "", 64)
         )
         _uiState.update { state ->
             val sorted = (state.categories + newCategory).sortedWith(
-                compareBy<AppCategory> { it.id == "other" }.thenBy { it.name.lowercase() }
+                compareBy<AppCategory> { it.id == "other" || it.id == "unknown" }.thenBy { it.name.lowercase() }
             )
             state.copy(categories = sorted)
         }
@@ -842,7 +1050,7 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun renameCategory(categoryId: String, newName: String) {
-        val cleanName = newName.trim()
+        val cleanName = LauncherInputValidator.sanitizeName(newName)
         if (cleanName.isEmpty()) return
         _uiState.update { state ->
             state.copy(
@@ -890,11 +1098,17 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun hideApp(packageName: String) {
+        hideApps(setOf(packageName))
+    }
+
+    fun hideApps(packageNames: Set<String>) {
+        if (packageNames.isEmpty()) return
         _uiState.update { state ->
             pruneEmptyContainers(
                 state.copy(
-                    hiddenPackages = state.hiddenPackages + packageName,
-                    pinnedPackages = state.pinnedPackages - packageName
+                    hiddenPackages = state.hiddenPackages + packageNames,
+                    pinnedPackages = state.pinnedPackages - packageNames,
+                    dockPackages = state.dockPackages.filterNot { it in packageNames }
                 )
             )
         }
@@ -903,7 +1117,33 @@ class LauncherController private constructor(private val appContext: Application
 
     fun unhideApp(packageName: String) {
         _uiState.update { state ->
-            state.copy(hiddenPackages = state.hiddenPackages - packageName)
+            val unhidden = state.copy(hiddenPackages = state.hiddenPackages - packageName)
+            applyUnknownCategoryGrouping(unhidden, setOf(packageName))
+        }
+        persistCurrentState()
+    }
+
+    fun autoOrganizeUnknownApps() {
+        _uiState.update { state ->
+            val nonUnknownAvailable = state.categories
+                .filter { it.id != "other" && it.id != "unknown" }
+                .map { it.id }
+                .toSet()
+            val updated = state.assignments.toMutableMap()
+            var changed = false
+            for (app in state.unknownCategoryApps) {
+                val suggested = AppCategorizer.suggestCategoryId(
+                    packageName = app.packageName,
+                    label = app.label,
+                    androidCategory = app.androidCategory,
+                    availableCategoryIds = nonUnknownAvailable
+                )
+                if (suggested != null) {
+                    updated[app.packageName] = suggested
+                    changed = true
+                }
+            }
+            if (!changed) state else pruneEmptyContainers(state.copy(assignments = updated))
         }
         persistCurrentState()
     }
@@ -1547,22 +1787,62 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setDockIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(dockIconSizeDp = dp.coerceIn(20, 64)) }
+        _uiState.update { it.copy(dockIconSizeDp = LauncherInputValidator.clampIconSizeDp(dp)) }
         persistCurrentState()
     }
 
     fun setHomeIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(homeIconSizeDp = dp.coerceIn(20, 72)) }
+        _uiState.update { it.copy(homeIconSizeDp = LauncherInputValidator.clampIconSizeDp(dp)) }
         persistCurrentState()
     }
 
     fun setDrawerIconSizeDp(dp: Int) {
-        _uiState.update { it.copy(drawerIconSizeDp = dp.coerceIn(20, 72)) }
+        _uiState.update { it.copy(drawerIconSizeDp = LauncherInputValidator.clampIconSizeDp(dp)) }
+        persistCurrentState()
+    }
+
+    fun setDockIconSizeSameAsHome(same: Boolean) {
+        _uiState.update { it.copy(dockIconSizeSameAsHome = same) }
+        persistCurrentState()
+    }
+
+    fun setDrawerIconSizeSameAsHome(same: Boolean) {
+        _uiState.update { it.copy(drawerIconSizeSameAsHome = same) }
+        persistCurrentState()
+    }
+
+    fun setShowHomeLabels(show: Boolean) {
+        _uiState.update { it.copy(showHomeLabels = show) }
+        persistCurrentState()
+    }
+
+    fun setShowDockLabels(show: Boolean) {
+        _uiState.update { it.copy(showDockLabels = show) }
+        persistCurrentState()
+    }
+
+    fun setShowDrawerLabels(show: Boolean) {
+        _uiState.update { it.copy(showDrawerLabels = show) }
         persistCurrentState()
     }
 
     fun setShowDock(show: Boolean) {
         _uiState.update { it.copy(showDock = show) }
+        persistCurrentState()
+    }
+
+    fun setNowPlayingEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(nowPlayingEnabled = enabled) }
+        persistCurrentState()
+    }
+
+    fun setShowRecentApps(show: Boolean) {
+        _uiState.update { it.copy(showRecentApps = show) }
+        persistCurrentState()
+    }
+
+    fun setDrawerTransitionStyle(style: DrawerTransitionStyle) {
+        _uiState.update { it.copy(drawerTransitionStyle = style) }
         persistCurrentState()
     }
 
@@ -1612,9 +1892,7 @@ class LauncherController private constructor(private val appContext: Application
 
     fun updateSurfaceConfig(transform: (ComponentSurfaceConfig) -> ComponentSurfaceConfig) {
         _uiState.update { state ->
-            val updated = transform(state.surfaceConfig).let { cfg ->
-                cfg.copy(transparencyPercent = cfg.transparencyPercent.coerceIn(0, 92))
-            }
+            val updated = LauncherInputValidator.clampSurfaceConfig(transform(state.surfaceConfig))
             state.copy(
                 surfaceConfig = updated,
                 enableBlurBehindOverlays = updated.blurEnabled
@@ -1696,7 +1974,8 @@ class LauncherController private constructor(private val appContext: Application
 
     fun updateHomeSpacing(transform: (HomeSpacingConfig) -> HomeSpacingConfig) {
         _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(home = transform(state.spacingConfig.home)))
+            val updated = LauncherInputValidator.clampHomeSpacing(transform(state.spacingConfig.home))
+            state.copy(spacingConfig = state.spacingConfig.copy(home = updated))
         }
         persistCurrentState()
     }
@@ -1710,7 +1989,8 @@ class LauncherController private constructor(private val appContext: Application
 
     fun updateFolderSpacing(transform: (FolderSpacingConfig) -> FolderSpacingConfig) {
         _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(folder = transform(state.spacingConfig.folder)))
+            val updated = LauncherInputValidator.clampFolderSpacing(transform(state.spacingConfig.folder))
+            state.copy(spacingConfig = state.spacingConfig.copy(folder = updated))
         }
         persistCurrentState()
     }
@@ -1724,7 +2004,8 @@ class LauncherController private constructor(private val appContext: Application
 
     fun updateDrawerSpacing(transform: (DrawerSpacingConfig) -> DrawerSpacingConfig) {
         _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(drawer = transform(state.spacingConfig.drawer)))
+            val updated = LauncherInputValidator.clampDrawerSpacing(transform(state.spacingConfig.drawer))
+            state.copy(spacingConfig = state.spacingConfig.copy(drawer = updated))
         }
         persistCurrentState()
     }
@@ -1747,26 +2028,46 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun createDrawerFolder(name: String, packages: Set<String> = emptySet()) {
-        val clean = name.trim()
+    fun createDrawerFolder(
+        name: String,
+        packages: Set<String> = emptySet(),
+        insertAtTargetToken: String? = null
+    ) {
+        val clean = LauncherInputValidator.sanitizeName(name, "Folder")
         if (clean.isEmpty()) return
         val folder = DrawerFolderItem(
             id = "df_${UUID.randomUUID().toString().take(8)}",
             name = clean,
-            packages = packages.toList().distinct()
+            packages = packages.filter { LauncherInputValidator.isSafePackageIdentifier(it) }.distinct()
         )
         _uiState.update { state ->
+            val currentTokens = state.resolvedHvGridEntries(onlyWork = false)
+                .map { it.token }
+                .toMutableList()
             val cleanedExisting = state.drawerFolders.mapNotNull { existing ->
                 val rem = existing.packages.filterNot { it in packages }
                 if (rem.isEmpty()) null else existing.copy(packages = rem)
             }
-            state.copy(drawerFolders = cleanedExisting + folder)
+            val folderToken = "folder:${folder.id}"
+            val insertIdx = insertAtTargetToken?.let { currentTokens.indexOf(it) }?.takeIf { it >= 0 }
+            val nextTokens = currentTokens.filterNot { tok ->
+                tok == folderToken || packages.any { pkg -> tok == "app:$pkg" }
+            }.toMutableList()
+            if (insertIdx != null) {
+                nextTokens.add(insertIdx.coerceIn(0, nextTokens.size), folderToken)
+            } else {
+                nextTokens.add(folderToken)
+            }
+            state.copy(
+                drawerFolders = cleanedExisting + folder,
+                hvDrawerOrder = nextTokens
+            )
         }
         persistCurrentState()
     }
 
     fun renameDrawerFolder(folderId: String, newName: String) {
-        val clean = newName.trim()
+        val clean = LauncherInputValidator.sanitizeName(newName)
         if (clean.isEmpty()) return
         _uiState.update { state ->
             state.copy(
@@ -1780,7 +2081,58 @@ class LauncherController private constructor(private val appContext: Application
 
     fun deleteDrawerFolder(folderId: String) {
         _uiState.update { state ->
-            state.copy(drawerFolders = state.drawerFolders.filterNot { it.id == folderId })
+            state.copy(
+                drawerFolders = state.drawerFolders.filterNot { it.id == folderId },
+                hvDrawerOrder = state.hvDrawerOrder.filterNot { it == "folder:$folderId" }
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun reorderHvDrawerItem(token: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val tokens = state.resolvedHvGridEntries(onlyWork = false)
+                .map { it.token }
+                .filterNot { it == "folder:__work_profile_folder__" }
+                .toMutableList()
+            val fromIdx = tokens.indexOf(token)
+            if (fromIdx < 0) return@update state
+            val clamped = targetIndex.coerceIn(0, tokens.lastIndex)
+            if (fromIdx == clamped) return@update state
+            tokens.removeAt(fromIdx)
+            tokens.add(clamped, token)
+            state.copy(hvDrawerOrder = tokens)
+        }
+        persistCurrentState()
+    }
+
+    fun reorderCategory(categoryId: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val currentOrder = state.orderedCategoriesForFoldersMode().map { it.id }.toMutableList()
+            val fromIdx = currentOrder.indexOf(categoryId)
+            if (fromIdx < 0) return@update state
+            val clamped = targetIndex.coerceIn(0, currentOrder.lastIndex)
+            if (fromIdx == clamped) return@update state
+            currentOrder.removeAt(fromIdx)
+            currentOrder.add(clamped, categoryId)
+            state.copy(
+                folderSortMode = FolderSortMode.CUSTOM,
+                categoryOrder = currentOrder
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun reorderTabCategory(categoryId: String, targetIndex: Int) {
+        _uiState.update { state ->
+            val currentOrder = state.tabCategoryGroups().map { it.category.id }.toMutableList()
+            val fromIdx = currentOrder.indexOf(categoryId)
+            if (fromIdx < 0) return@update state
+            val clamped = targetIndex.coerceIn(0, currentOrder.lastIndex)
+            if (fromIdx == clamped) return@update state
+            currentOrder.removeAt(fromIdx)
+            currentOrder.add(clamped, categoryId)
+            state.copy(tabCategoryOrder = currentOrder)
         }
         persistCurrentState()
     }
@@ -1788,16 +2140,18 @@ class LauncherController private constructor(private val appContext: Application
     fun addAppsToDrawerFolder(folderId: String, packages: Set<String>) {
         if (packages.isEmpty()) return
         _uiState.update { state ->
-            state.copy(
-                drawerFolders = state.drawerFolders.mapNotNull { folder ->
-                    if (folder.id == folderId) {
-                        folder.copy(packages = (folder.packages + packages).distinct())
-                    } else {
-                        val rem = folder.packages.filterNot { it in packages }
-                        if (rem.isEmpty()) null else folder.copy(packages = rem)
-                    }
+            val nextFolders = state.drawerFolders.mapNotNull { folder ->
+                if (folder.id == folderId) {
+                    folder.copy(packages = (folder.packages + packages).distinct())
+                } else {
+                    val rem = folder.packages.filterNot { it in packages }
+                    if (rem.isEmpty()) null else folder.copy(packages = rem)
                 }
-            )
+            }
+            val nextOrder = state.hvDrawerOrder.filterNot { tok ->
+                packages.any { pkg -> tok == "app:$pkg" }
+            }
+            state.copy(drawerFolders = nextFolders, hvDrawerOrder = nextOrder)
         }
         persistCurrentState()
     }
@@ -1834,37 +2188,6 @@ class LauncherController private constructor(private val appContext: Application
                 }
             }
             state.copy(drawerFolders = updated)
-        }
-        persistCurrentState()
-    }
-
-    fun cloneApp(app: InstalledApp): Boolean {
-        val current = _uiState.value.clonedApps
-        if (current.size >= MAX_CLONES) return false
-        val basePackage = app.packageName.substringBefore("#")
-        val nextIndex = (current.count { it.packageName == basePackage } + 2).coerceAtLeast(2)
-        val entry = ClonedAppEntry(
-            id = UUID.randomUUID().toString().take(8),
-            packageName = basePackage,
-            label = "${app.label} ($nextIndex)",
-            profileIndex = nextIndex
-        )
-        _uiState.update { state ->
-            if (state.clonedApps.size >= MAX_CLONES) state
-            else state.copy(clonedApps = (state.clonedApps + entry).take(MAX_CLONES))
-        }
-        persistCurrentState()
-        return true
-    }
-
-    fun removeClonedApp(cloneId: String) {
-        _uiState.update { state ->
-            val targetPkgSuffix = "#clone_$cloneId"
-            state.copy(
-                clonedApps = state.clonedApps.filterNot { it.id == cloneId },
-                pinnedPackages = state.pinnedPackages.filterNot { it.endsWith(targetPkgSuffix) },
-                dockPackages = state.dockPackages.filterNot { it.endsWith(targetPkgSuffix) }
-            )
         }
         persistCurrentState()
     }
@@ -1936,7 +2259,16 @@ class LauncherController private constructor(private val appContext: Application
                         dockIconSizeDp = data.dockIconSizeDp,
                         homeIconSizeDp = data.homeIconSizeDp,
                         drawerIconSizeDp = data.drawerIconSizeDp,
+                        dockIconSizeSameAsHome = data.dockIconSizeSameAsHome,
+                        drawerIconSizeSameAsHome = data.drawerIconSizeSameAsHome,
+                        showHomeLabels = data.showHomeLabels,
+                        showDockLabels = data.showDockLabels,
+                        showDrawerLabels = data.showDrawerLabels,
                         showDock = data.showDock,
+                        nowPlayingEnabled = data.nowPlayingEnabled,
+                        showRecentApps = data.showRecentApps,
+                        recentAppPackages = data.recentAppPackages,
+                        drawerTransitionStyle = data.drawerTransitionStyle,
                         wallpaperId = data.wallpaperId,
                         swipeUpAction = data.swipeUpAction,
                         swipeDownAction = data.swipeDownAction,
@@ -1966,6 +2298,8 @@ class LauncherController private constructor(private val appContext: Application
                         useDrawerFolders = data.useDrawerFolders,
                         minimalMode = data.minimalMode,
                         enableBlurBehindOverlays = data.enableBlurBehindOverlays,
+                        surfaceConfig = data.surfaceConfig,
+                        showLayoutSwitchQuickSetting = data.showLayoutSwitchQuickSetting,
                         workProfileMode = data.workProfileMode,
                         workProfileInHvAsFolder = data.workProfileInHvAsFolder,
                         workFirstInHvMode = data.workFirstInHvMode,
@@ -1973,7 +2307,10 @@ class LauncherController private constructor(private val appContext: Application
                         workPreGroupAssignments = data.workPreGroupAssignments,
                         spacingConfig = data.spacingConfig,
                         drawerFolders = data.drawerFolders,
-                        clonedApps = data.clonedApps,
+                        hvDrawerOrder = data.hvDrawerOrder,
+                        categoryOrder = data.categoryOrder,
+                        tabCategoryOrder = data.tabCategoryOrder,
+                        categoryAppOrders = data.categoryAppOrders,
                         lastSeenChangelogVersionCode = data.lastSeenChangelogVersionCode
                     )
                 }
@@ -2111,8 +2448,10 @@ class LauncherController private constructor(private val appContext: Application
                     categories = DefaultCategories.initial,
                     installedApps = it.installedApps,
                     installedIconPacks = it.installedIconPacks,
+                    hiddenPackages = setOf(appContext.packageName),
                     currentVersionName = updater.currentVersionName(),
-                    isDefaultLauncher = repository.isDefaultLauncher()
+                    isDefaultLauncher = repository.isDefaultLauncher(),
+                    defaultLauncherLabel = repository.getDefaultLauncherLabel()
                 )
             }
             refreshApps()
@@ -2120,7 +2459,15 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun launchApp(app: InstalledApp) {
-        repository.launchApp(app)
+        val launched = repository.launchApp(app)
+        if (launched && app.packageName != appContext.packageName) {
+            _uiState.update { state ->
+                val updatedRecents = (listOf(app.packageName) +
+                    state.recentAppPackages.filterNot { it == app.packageName }).take(12)
+                state.copy(recentAppPackages = updatedRecents)
+            }
+            persistCurrentState()
+        }
     }
 
     fun openAppInfo(packageName: String) {
@@ -2130,6 +2477,8 @@ class LauncherController private constructor(private val appContext: Application
     fun requestUninstall(packageName: String) {
         repository.requestUninstall(packageName)
     }
+
+    fun createUninstallIntent(packageName: String): Intent = repository.createUninstallIntent(packageName)
 
     fun createSetDefaultLauncherIntent(): Intent = repository.createSetDefaultLauncherIntent()
 
@@ -2154,7 +2503,16 @@ class LauncherController private constructor(private val appContext: Application
         dockIconSizeDp = s.dockIconSizeDp,
         homeIconSizeDp = s.homeIconSizeDp,
         drawerIconSizeDp = s.drawerIconSizeDp,
+        dockIconSizeSameAsHome = s.dockIconSizeSameAsHome,
+        drawerIconSizeSameAsHome = s.drawerIconSizeSameAsHome,
+        showHomeLabels = s.showHomeLabels,
+        showDockLabels = s.showDockLabels,
+        showDrawerLabels = s.showDrawerLabels,
         showDock = s.showDock,
+        nowPlayingEnabled = s.nowPlayingEnabled,
+        showRecentApps = s.showRecentApps,
+        recentAppPackages = s.recentAppPackages,
+        drawerTransitionStyle = s.drawerTransitionStyle,
         wallpaperId = s.wallpaperId,
         swipeUpAction = s.swipeUpAction,
         swipeDownAction = s.swipeDownAction,
@@ -2193,8 +2551,10 @@ class LauncherController private constructor(private val appContext: Application
         workPreGroupAssignments = s.workPreGroupAssignments,
         spacingConfig = s.spacingConfig,
         drawerFolders = s.drawerFolders,
+        hvDrawerOrder = s.hvDrawerOrder,
+        categoryOrder = s.categoryOrder,
+        tabCategoryOrder = s.tabCategoryOrder,
         categoryAppOrders = s.categoryAppOrders,
-        clonedApps = s.clonedApps,
         lastSeenChangelogVersionCode = s.lastSeenChangelogVersionCode
     )
 

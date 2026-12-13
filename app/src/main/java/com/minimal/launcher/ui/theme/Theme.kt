@@ -62,7 +62,8 @@ fun resolveComponentContainerColor(alphaBoost: Float = 0f): Color {
     val config = LocalComponentSurfaceConfig.current
     val isDark = LocalLauncherIsDark.current
     val base = Color(if (isDark) config.colorPreset.darkArgb else config.colorPreset.lightArgb)
-    val opacity = ((100 - config.transparencyPercent.coerceIn(0, 92)) / 100f + alphaBoost).coerceIn(0.18f, 0.98f)
+    val baseOpacity = config.opaqueFilterPercent.coerceIn(0, 100) / 100f
+    val opacity = (baseOpacity + alphaBoost).coerceIn(0f, 1f)
     return base.copy(alpha = opacity)
 }
 

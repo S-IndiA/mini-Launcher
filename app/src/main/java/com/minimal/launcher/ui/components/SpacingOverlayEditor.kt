@@ -60,8 +60,8 @@ import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import kotlin.math.roundToInt
 
 /**
- * Interactive live GUI spacing editor overlay rendered directly above Home Screen or App Drawer
- * so margin and grid gap adjustments can be inspected visually in real time.
+ * Interactive live GUI spacing editor rendered directly over Home, Dock, or App Drawer
+ * so outer margins, gaps, and internal padding reflow visibly in real time.
  */
 @Composable
 fun SpacingOverlayEditor(
@@ -75,38 +75,39 @@ fun SpacingOverlayEditor(
     onResetDrawerSpacing: () -> Unit,
     onClose: () -> Unit
 ) {
-    var dockPanelAtTop by remember(target) { mutableStateOf(false) }
+    // Dock editor defaults to top placement so the live Dock and search pill at bottom stay unobstructed.
+    var dockPanelAtTop by remember(target) { mutableStateOf(target == SpacingEditorTarget.DOCK) }
     var activeSectionIndex by remember(target) { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
     val sections = remember(target) {
         when (target) {
-            SpacingEditorTarget.HOME_AND_DOCK -> listOf("Home Grid", "Dock Margins", "Folders")
+            SpacingEditorTarget.HOME -> listOf("Home Grid", "Folders")
+            SpacingEditorTarget.DOCK -> listOf("Dock Padding & Margins")
             SpacingEditorTarget.APP_DRAWER -> listOf("App Drawer", "Folders")
         }
     }
     val safeSectionIdx = activeSectionIndex.coerceIn(0, sections.lastIndex)
     val guideHPx = with(density) {
-        (if (target == SpacingEditorTarget.HOME_AND_DOCK) {
-            spacingConfig.home.horizontalMarginDp
-        } else {
+        (if (target == SpacingEditorTarget.APP_DRAWER) {
             spacingConfig.drawer.horizontalMarginDp
+        } else {
+            spacingConfig.home.horizontalMarginDp
         }).dp.toPx()
     }
     val guideVPx = with(density) {
-        (if (target == SpacingEditorTarget.HOME_AND_DOCK) {
-            spacingConfig.home.verticalMarginDp
-        } else {
+        (if (target == SpacingEditorTarget.APP_DRAWER) {
             spacingConfig.drawer.verticalMarginDp
+        } else {
+            spacingConfig.home.verticalMarginDp
         }).dp.toPx()
     }
     val guideDockTopPx = with(density) { spacingConfig.home.dockTopMarginDp.dp.toPx() }
     val guideDockBottomPx = with(density) { spacingConfig.home.dockBottomMarginDp.dp.toPx() }
     val guideColor = AccentWhite.copy(alpha = 0.45f)
-    val dockGuideColor = AccentWhite.copy(alpha = 0.7f)
+    val dockGuideColor = AccentWhite.copy(alpha = 0.72f)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Subtle dashed edge margin visualizer guides over the active surface
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -126,8 +127,8 @@ fun SpacingOverlayEditor(
                 style = Stroke(width = 2.5f, pathEffect = dashEffect)
             )
 
-            if (target == SpacingEditorTarget.HOME_AND_DOCK && safeSectionIdx == 1) {
-                val guideY = (size.height - vPx - guideDockBottomPx - 80f).coerceIn(vPx, size.height)
+            if (target == SpacingEditorTarget.DOCK) {
+                val guideY = (size.height - vPx - guideDockBottomPx - 120f).coerceIn(vPx, size.height)
                 drawLine(
                     color = dockGuideColor,
                     start = Offset(hPx, guideY - guideDockTopPx),
@@ -153,7 +154,7 @@ fun SpacingOverlayEditor(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -161,16 +162,16 @@ fun SpacingOverlayEditor(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (target == SpacingEditorTarget.HOME_AND_DOCK) {
-                                "Live Spacing · Home & Dock"
-                            } else {
-                                "Live Spacing · App Drawer"
+                            text = when (target) {
+                                SpacingEditorTarget.HOME -> "Live Padding · Home"
+                                SpacingEditorTarget.DOCK -> "Live Padding · Dock"
+                                SpacingEditorTarget.APP_DRAWER -> "Live Padding · App Drawer"
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary
                         )
                         Text(
-                            text = "Changes update immediately behind this panel",
+                            text = "Changes apply live directly on this surface",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
@@ -189,7 +190,8 @@ fun SpacingOverlayEditor(
                     IconButton(
                         onClick = {
                             when {
-                                target == SpacingEditorTarget.HOME_AND_DOCK && safeSectionIdx < 2 -> onResetHomeSpacing()
+                                target == SpacingEditorTarget.DOCK -> onResetHomeSpacing()
+                                target == SpacingEditorTarget.HOME && safeSectionIdx == 0 -> onResetHomeSpacing()
                                 target == SpacingEditorTarget.APP_DRAWER && safeSectionIdx == 0 -> onResetDrawerSpacing()
                                 else -> onResetFolderSpacing()
                             }
@@ -209,36 +211,38 @@ fun SpacingOverlayEditor(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    sections.forEachIndexed { idx, label ->
-                        val selected = idx == safeSectionIdx
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) AccentWhite else PureBlack.copy(alpha = 0.55f),
-                            border = resolveComponentBorder(highlighted = selected),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { activeSectionIndex = idx }
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) PureBlack else TextPrimary,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
+                if (sections.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sections.forEachIndexed { idx, label ->
+                            val selected = idx == safeSectionIdx
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) AccentWhite else PureBlack.copy(alpha = 0.55f),
+                                border = resolveComponentBorder(highlighted = selected),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 7.dp)
-                            )
+                                    .weight(1f)
+                                    .clickable { activeSectionIndex = idx }
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) PureBlack else TextPrimary,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 when {
-                    target == SpacingEditorTarget.HOME_AND_DOCK && safeSectionIdx == 0 -> {
+                    target == SpacingEditorTarget.HOME && safeSectionIdx == 0 -> {
                         LiveSpacingSlider(
                             label = "Horizontal margin",
                             valueDp = spacingConfig.home.horizontalMarginDp,
@@ -264,7 +268,8 @@ fun SpacingOverlayEditor(
                             onChange = { v -> onUpdateHomeSpacing { it.copy(iconLabelGapDp = v) } }
                         )
                     }
-                    target == SpacingEditorTarget.HOME_AND_DOCK && safeSectionIdx == 1 -> {
+
+                    target == SpacingEditorTarget.DOCK -> {
                         LiveSpacingSlider(
                             label = "Dock top margin",
                             valueDp = spacingConfig.home.dockTopMarginDp,
@@ -274,10 +279,29 @@ fun SpacingOverlayEditor(
                         LiveSpacingSlider(
                             label = "Dock bottom margin",
                             valueDp = spacingConfig.home.dockBottomMarginDp,
-                            range = 0..36,
+                            range = 0..48,
                             onChange = { v -> onUpdateHomeSpacing { it.copy(dockBottomMarginDp = v) } }
                         )
+                        LiveSpacingSlider(
+                            label = "Dock inner horizontal padding",
+                            valueDp = spacingConfig.home.dockHorizontalPaddingDp,
+                            range = 4..36,
+                            onChange = { v -> onUpdateHomeSpacing { it.copy(dockHorizontalPaddingDp = v) } }
+                        )
+                        LiveSpacingSlider(
+                            label = "Dock inner vertical padding",
+                            valueDp = spacingConfig.home.dockVerticalPaddingDp,
+                            range = 4..24,
+                            onChange = { v -> onUpdateHomeSpacing { it.copy(dockVerticalPaddingDp = v) } }
+                        )
+                        LiveSpacingSlider(
+                            label = "Dock icon spacing",
+                            valueDp = spacingConfig.home.dockIconSpacingDp,
+                            range = 0..20,
+                            onChange = { v -> onUpdateHomeSpacing { it.copy(dockIconSpacingDp = v) } }
+                        )
                     }
+
                     target == SpacingEditorTarget.APP_DRAWER && safeSectionIdx == 0 -> {
                         LiveSpacingSlider(
                             label = "Horizontal edge margin",
@@ -304,23 +328,30 @@ fun SpacingOverlayEditor(
                             onChange = { v -> onUpdateDrawerSpacing { it.copy(itemColSpacingDp = v) } }
                         )
                         LiveSpacingSlider(
+                            label = "Cell padding",
+                            valueDp = spacingConfig.drawer.cellPaddingDp,
+                            range = 0..16,
+                            onChange = { v -> onUpdateDrawerSpacing { it.copy(cellPaddingDp = v) } }
+                        )
+                        LiveSpacingSlider(
                             label = "Top bar clearance",
                             valueDp = spacingConfig.drawer.topBarClearanceDp,
                             range = 0..36,
                             onChange = { v -> onUpdateDrawerSpacing { it.copy(topBarClearanceDp = v) } }
                         )
                     }
+
                     else -> {
                         LiveSpacingSlider(
                             label = "Folder internal grid gap",
                             valueDp = spacingConfig.folder.internalGridSpacingDp,
-                            range = 0..24,
+                            range = 2..24,
                             onChange = { v -> onUpdateFolderSpacing { it.copy(internalGridSpacingDp = v) } }
                         )
                         LiveSpacingSlider(
                             label = "Folder container padding",
                             valueDp = spacingConfig.folder.containerPaddingDp,
-                            range = 4..36,
+                            range = 8..36,
                             onChange = { v -> onUpdateFolderSpacing { it.copy(containerPaddingDp = v) } }
                         )
                         LiveSpacingSlider(

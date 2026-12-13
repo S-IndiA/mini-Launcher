@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
@@ -92,6 +93,7 @@ import com.minimal.launcher.data.ComponentSurfaceColor
 import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DrawerBackgroundMode
 import com.minimal.launcher.data.DrawerSpacingConfig
+import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.GestureAction
@@ -180,7 +182,15 @@ fun SettingsScreen(
     onDockIconSizeChange: (Int) -> Unit,
     onHomeIconSizeChange: (Int) -> Unit,
     onDrawerIconSizeChange: (Int) -> Unit,
+    onDockIconSizeSameAsHomeChange: (Boolean) -> Unit = {},
+    onDrawerIconSizeSameAsHomeChange: (Boolean) -> Unit = {},
+    onToggleShowHomeLabels: (Boolean) -> Unit = {},
+    onToggleShowDockLabels: (Boolean) -> Unit = {},
+    onToggleShowDrawerLabels: (Boolean) -> Unit = {},
     onToggleShowDock: (Boolean) -> Unit,
+    onToggleNowPlaying: (Boolean) -> Unit = {},
+    onToggleShowRecentApps: (Boolean) -> Unit = {},
+    onSelectDrawerTransitionStyle: (DrawerTransitionStyle) -> Unit = {},
     onToggleDockApp: (String) -> Unit,
     onSelectWallpaper: (String) -> Unit,
     onPickCustomWallpaperImage: () -> Unit,
@@ -219,6 +229,7 @@ fun SettingsScreen(
     onDeleteCategory: (String) -> Unit,
     onAssignAppsToCategory: (Set<String>, String) -> Unit,
     onUnhideApp: (String) -> Unit,
+    onHideApp: (String) -> Unit = {},
     onRerunSetup: () -> Unit,
     onFactoryReset: () -> Unit = {},
     onSetDefaultLauncher: () -> Unit
@@ -407,9 +418,17 @@ fun SettingsScreen(
                         }
                         item {
                             SubMenuCard(
+                                icon = Icons.Outlined.Home,
+                                title = "Default Launcher",
+                                subtitle = "Active: ${uiState.defaultLauncherLabel}",
+                                onClick = onSetDefaultLauncher
+                            )
+                        }
+                        item {
+                            SubMenuCard(
                                 icon = Icons.Outlined.SystemUpdate,
                                 title = "Updates & System",
-                                subtitle = "v${uiState.currentVersionName} · Auto-update, Setup, Default Home",
+                                subtitle = "v${uiState.currentVersionName} · Updates, Backup, Reset",
                                 onClick = { onSubMenuChange(SettingsSubMenu.SYSTEM_UPDATES) }
                             )
                         }
@@ -452,7 +471,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Tune,
                                 title = "Spacing",
-                                subtitle = "Home & Dock · App Drawer (Live interactive editor)",
+                                subtitle = "Home · Dock · App Drawer (Live interactive editor)",
                                 onClick = { onSubMenuChange(SettingsSubMenu.SPACING) }
                             )
                         }
@@ -742,13 +761,14 @@ fun SettingsScreen(
                             }
                         }
 
-                        item { SectionHeader("TRANSPARENCY") }
+                        item { SectionHeader("OPAQUE FILTER & TRANSPARENCY") }
 
                         item {
+                            val drawerOpaque = (100 - uiState.drawerTransparencyPercent).coerceIn(0, 100)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -761,22 +781,25 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "App drawer transparency",
+                                            text = "Drawer opaque filter",
                                             style = MaterialTheme.typography.bodyLarge
                                         )
                                         Text(
-                                            text = "${uiState.drawerTransparencyPercent}%",
+                                            text = "$drawerOpaque% opaque · ${uiState.drawerTransparencyPercent}% clear",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = AccentWhite
                                         )
                                     }
                                     Text(
-                                        text = "0% solid background · 100% full wallpaper",
+                                        text = "Identical Light/Dark opacity · 100% = solid background",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Slider(
-                                        value = uiState.drawerTransparencyPercent.toFloat(),
-                                        onValueChange = { onDrawerTransparencyChange(it.toInt()) },
+                                        value = drawerOpaque.toFloat(),
+                                        onValueChange = {
+                                            val nextOpaque = it.roundToInt().coerceIn(0, 100)
+                                            onDrawerTransparencyChange(100 - nextOpaque)
+                                        },
                                         valueRange = 0f..100f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = AccentWhite,
@@ -805,6 +828,8 @@ fun SettingsScreen(
                             )
                         }
                         item {
+                            val componentOpaque = uiState.surfaceConfig.opaqueFilterPercent.coerceIn(0, 100)
+                            val componentTransp = (100 - componentOpaque).coerceIn(0, 100)
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = resolveComponentContainerColor(),
@@ -818,7 +843,7 @@ fun SettingsScreen(
                                 ) {
                                     Text("Component Surface Style", style = MaterialTheme.typography.bodyLarge)
                                     Text(
-                                        text = "Applies uniformly across Dock, Add Widgets sheet, cards, and folders",
+                                        text = "Applies uniformly across Dock, Search/Media pill, Recent Apps, Add Widgets sheet, Toolbars & Folders",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -847,13 +872,21 @@ fun SettingsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Component transparency", style = MaterialTheme.typography.bodyMedium)
-                                        Text("${uiState.surfaceConfig.transparencyPercent}%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
+                                        Text("Opaque filter (Transparency: $componentTransp%)", style = MaterialTheme.typography.bodyMedium)
+                                        Text("$componentOpaque%", style = MaterialTheme.typography.labelMedium, color = AccentWhite)
                                     }
                                     Slider(
-                                        value = uiState.surfaceConfig.transparencyPercent.toFloat(),
-                                        onValueChange = { v -> onUpdateSurfaceConfig { it.copy(transparencyPercent = v.roundToInt()) } },
-                                        valueRange = 0f..92f,
+                                        value = componentOpaque.toFloat(),
+                                        onValueChange = { v ->
+                                            val nextOpaque = v.roundToInt().coerceIn(0, 100)
+                                            onUpdateSurfaceConfig {
+                                                it.copy(
+                                                    opaqueFilterPercent = nextOpaque,
+                                                    transparencyPercent = 100 - nextOpaque
+                                                )
+                                            }
+                                        },
+                                        valueRange = 0f..100f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = AccentWhite,
                                             activeTrackColor = AccentWhite,
@@ -899,9 +932,25 @@ fun SettingsScreen(
                         item {
                             SettingToggleCard(
                                 title = "Show Dock on Home",
-                                subtitle = "Display up to ${uiState.maxDockApps} quick apps (${uiState.dockGridRows} row × ${uiState.dockGridCols} col) at the bottom of Home",
+                                subtitle = "Display quick apps (${uiState.dockGridRows}×${uiState.dockGridCols}) and Search / Media pill at the bottom of Home",
                                 checked = uiState.showDock,
                                 onCheckedChange = onToggleShowDock
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Now Playing",
+                                subtitle = "Morph the Search pill below Dock into active playback controls with Notification Access",
+                                checked = uiState.nowPlayingEnabled,
+                                onCheckedChange = onToggleNowPlaying
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Show app labels",
+                                subtitle = "Hide to collapse text space and vertically center icons in Dock slots",
+                                checked = uiState.showDockLabels,
+                                onCheckedChange = onToggleShowDockLabels
                             )
                         }
                         item {
@@ -918,14 +967,24 @@ fun SettingsScreen(
                         item {
                             IconSizeSliderCard(
                                 title = "Dock icon size",
-                                subtitle = "Live Dock preview (${uiState.dockIconSizeDp.coerceIn(20, 64)}dp)",
+                                subtitle = "Live Dock preview (${uiState.effectiveDockIconSizeDp}dp)",
                                 previewApps = dockPreviewApps,
-                                sizeDp = uiState.dockIconSizeDp,
+                                sizeDp = uiState.effectiveDockIconSizeDp,
                                 minDp = 20,
-                                maxDp = 64,
-                                showLabels = false,
+                                maxDp = 80,
+                                showLabels = uiState.showDockLabels,
                                 dockPillStyle = true,
+                                sameAsHome = uiState.dockIconSizeSameAsHome,
+                                onSameAsHomeChange = onDockIconSizeSameAsHomeChange,
                                 onSizeChange = onDockIconSizeChange
+                            )
+                        }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Tune,
+                                title = "Dock Spacing",
+                                subtitle = "Open interactive live padding editor directly over Dock",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.DOCK) }
                             )
                         }
                         item {
@@ -1116,11 +1175,113 @@ fun SettingsScreen(
                         }
                         item {
                             SettingToggleCard(
-                                title = "Layout Switch Quick Setting",
-                                subtitle = "Show layout toggle icon (H / V / Folder / Tab) in the App Drawer header",
-                                checked = uiState.showLayoutSwitchQuickSetting,
-                                onCheckedChange = onToggleLayoutSwitchQuickSetting
+                                title = "Show Recent Apps",
+                                subtitle = "Display recent apps row at the top of the App Drawer across all layouts",
+                                checked = uiState.showRecentApps,
+                                onCheckedChange = onToggleShowRecentApps
                             )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Show app labels",
+                                subtitle = "Hide to collapse label space and vertically center icons and compact folders",
+                                checked = uiState.showDrawerLabels,
+                                onCheckedChange = onToggleShowDrawerLabels
+                            )
+                        }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(text = "Drawer transition animation", style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = uiState.drawerTransitionStyle.subtitle,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    DrawerTransitionStyle.entries.forEach { transition ->
+                                        val selected = uiState.drawerTransitionStyle == transition
+                                        Surface(
+                                            onClick = { onSelectDrawerTransitionStyle(transition) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (selected) AccentWhite else PureBlack,
+                                            border = BorderStroke(1.dp, if (selected) AccentWhite else HairlineBorder)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = transition.title,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = if (selected) PureBlack else TextPrimary
+                                                    )
+                                                    Text(
+                                                        text = transition.subtitle,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (selected) PureBlack.copy(alpha = 0.75f) else TextMuted
+                                                    )
+                                                }
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = PureBlack,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(text = "Category & tab ordering", style = MaterialTheme.typography.bodyLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        FolderSortMode.entries.forEach { sortMode ->
+                                            val selected = uiState.folderSortMode == sortMode
+                                            Surface(
+                                                onClick = { onSelectFolderSortMode(sortMode) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) AccentWhite else PureBlack,
+                                                border = BorderStroke(1.dp, HairlineBorder),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = sortMode.title,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (selected) PureBlack else TextPrimary,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (uiState.drawerStyle != AppDrawerStyle.FOLDERS) {
                             item {
@@ -1138,12 +1299,14 @@ fun SettingsScreen(
                         item {
                             IconSizeSliderCard(
                                 title = "App drawer icon size",
-                                subtitle = "Live Drawer preview (${uiState.drawerIconSizeDp.coerceIn(20, 72)}dp)",
+                                subtitle = "Live Drawer preview (${uiState.effectiveDrawerIconSizeDp}dp)",
                                 previewApps = drawerPreviewApps,
-                                sizeDp = uiState.drawerIconSizeDp,
+                                sizeDp = uiState.effectiveDrawerIconSizeDp,
                                 minDp = 20,
-                                maxDp = 72,
-                                showLabels = true,
+                                maxDp = 80,
+                                showLabels = uiState.showDrawerLabels,
+                                sameAsHome = uiState.drawerIconSizeSameAsHome,
+                                onSameAsHomeChange = onDrawerIconSizeSameAsHomeChange,
                                 onSizeChange = onDrawerIconSizeChange
                             )
                         }
@@ -1193,13 +1356,21 @@ fun SettingsScreen(
                         contentPadding = PaddingValues(bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        item { SectionHeader("LIVE SPACING EDITORS") }
+                        item { SectionHeader("LIVE ON-SURFACE PADDING EDITORS") }
+                        item {
+                            SubMenuCard(
+                                icon = Icons.Outlined.Home,
+                                title = "Home",
+                                subtitle = "Screen ${uiState.spacingConfig.home.horizontalMarginDp}×${uiState.spacingConfig.home.verticalMarginDp}dp · Cell ${uiState.spacingConfig.home.cellSpacingDp}dp · Tap to edit live on Home",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME) }
+                            )
+                        }
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Apps,
-                                title = "Home & Dock",
-                                subtitle = "Screen ${uiState.spacingConfig.home.horizontalMarginDp}×${uiState.spacingConfig.home.verticalMarginDp}dp · Cell ${uiState.spacingConfig.home.cellSpacingDp}dp · Dock ${uiState.spacingConfig.home.dockTopMarginDp}/${uiState.spacingConfig.home.dockBottomMarginDp}dp · Tap to edit live on Home",
-                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME_AND_DOCK) }
+                                title = "Dock",
+                                subtitle = "Margins ${uiState.spacingConfig.home.dockTopMarginDp}/${uiState.spacingConfig.home.dockBottomMarginDp}dp · Padding ${uiState.spacingConfig.home.dockHorizontalPaddingDp}×${uiState.spacingConfig.home.dockVerticalPaddingDp}dp · Tap to edit live on Dock",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.DOCK) }
                             )
                         }
                         item {
@@ -1431,13 +1602,21 @@ fun SettingsScreen(
                         item {
                             IconSizeSliderCard(
                                 title = "Home icon size",
-                                subtitle = "Live Home preview (${uiState.homeIconSizeDp.coerceIn(20, 72)}dp)",
+                                subtitle = "Live Home preview (${uiState.homeIconSizeDp.coerceIn(20, 80)}dp)",
                                 previewApps = homePreviewApps,
                                 sizeDp = uiState.homeIconSizeDp,
                                 minDp = 20,
-                                maxDp = 72,
-                                showLabels = true,
+                                maxDp = 80,
+                                showLabels = uiState.showHomeLabels,
                                 onSizeChange = onHomeIconSizeChange
+                            )
+                        }
+                        item {
+                            SettingToggleCard(
+                                title = "Show app labels",
+                                subtitle = "Hide to collapse label space and vertically center icons in Home cells",
+                                checked = uiState.showHomeLabels,
+                                onCheckedChange = onToggleShowHomeLabels
                             )
                         }
                         item {
@@ -1483,9 +1662,9 @@ fun SettingsScreen(
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Tune,
-                                title = "Home & Dock Spacing",
-                                subtitle = "Open interactive live spacing editor directly on Home",
-                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME_AND_DOCK) }
+                                title = "Home Padding & Spacing",
+                                subtitle = "Open interactive live padding editor directly on Home",
+                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME) }
                             )
                         }
                     }
@@ -1839,29 +2018,33 @@ fun SettingsScreen(
                 }
 
                 SettingsSubMenu.HIDDEN_APPS -> {
-                    if (hiddenApps.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No hidden apps.\nLong-press any app in the drawer to hide it.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted
-                            )
+                    val allAppsSorted = remember(uiState.installedApps) {
+                        uiState.installedApps.sortedBy { it.label.lowercase() }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            SectionHeader("HIDDEN (${hiddenApps.size})")
                         }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(hiddenApps, key = { it.packageName }) { app ->
+                        if (hiddenApps.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "No apps are currently hidden.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextMuted,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            }
+                        } else {
+                            items(hiddenApps, key = { "hidden_${it.packageName}" }) { app ->
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = SurfaceDark,
-                                    border = BorderStroke(1.dp, HairlineBorder)
+                                    color = resolveComponentContainerColor(),
+                                    border = resolveComponentBorder()
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1874,10 +2057,54 @@ fun SettingsScreen(
                                             style = MaterialTheme.typography.bodyLarge,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        TextButton(onClick = { onUnhideApp(app.packageName) }) {
-                                            Text("Unhide", color = AccentWhite)
-                                        }
+                                        Switch(
+                                            checked = true,
+                                            onCheckedChange = { checked ->
+                                                if (!checked) onUnhideApp(app.packageName)
+                                            }
+                                        )
                                     }
+                                }
+                            }
+                        }
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SectionHeader("ALL APPS (HIDE APP TOGGLE)")
+                        }
+                        items(allAppsSorted, key = { "all_vis_${it.packageName}" }) { app ->
+                            val isHidden = app.packageName in uiState.hiddenPackages
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (isHidden) onUnhideApp(app.packageName) else onHideApp(app.packageName)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppIconImage(
+                                        drawable = app.icon,
+                                        contentDescription = app.label,
+                                        size = 28.dp,
+                                        cacheKey = app.packageName
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Switch(
+                                        checked = isHidden,
+                                        onCheckedChange = { checked ->
+                                            if (checked) onHideApp(app.packageName) else onUnhideApp(app.packageName)
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -1971,7 +2198,7 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.SystemUpdate,
                                 title = "Export Backup (.json)",
-                                subtitle = "Save full layout, folders, spacing, gestures, and clones",
+                                subtitle = "Save full layout, folders, spacing, layouts, and gestures",
                                 onClick = onExportBackupJson
                             )
                         }
@@ -2035,8 +2262,8 @@ fun SettingsScreen(
                             Surface(
                                 onClick = onSetDefaultLauncher,
                                 shape = RoundedCornerShape(12.dp),
-                                color = SurfaceDark,
-                                border = BorderStroke(1.dp, HairlineBorder)
+                                color = resolveComponentContainerColor(),
+                                border = resolveComponentBorder()
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -2044,11 +2271,11 @@ fun SettingsScreen(
                                         .padding(16.dp)
                                 ) {
                                     Text(
-                                        text = if (uiState.isDefaultLauncher) "Default Home App (Active)" else "Set as Default Home App",
+                                        text = "Default Launcher",
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     Text(
-                                        text = "Configure Android's default launcher setting",
+                                        text = "Active: ${uiState.defaultLauncherLabel} · Tap to switch",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -2216,12 +2443,15 @@ private fun IconSizeSliderCard(
     previewApps: List<InstalledApp>,
     sizeDp: Int,
     minDp: Int = 20,
-    maxDp: Int = 72,
+    maxDp: Int = 80,
     showLabels: Boolean = true,
     dockPillStyle: Boolean = false,
+    sameAsHome: Boolean? = null,
+    onSameAsHomeChange: ((Boolean) -> Unit)? = null,
     onSizeChange: (Int) -> Unit
 ) {
     val clamped = sizeDp.coerceIn(minDp, maxDp)
+    val locked = sameAsHome == true
     val previewCount = if (dockPillStyle) 4 else 3
     val fallbackNames = listOf("Phone", "Messages", "Browser", "Camera")
     val resolvedItems: List<Pair<InstalledApp?, String>> = remember(previewApps, previewCount) {
@@ -2243,6 +2473,29 @@ private fun IconSizeSliderCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
+            if (sameAsHome != null && onSameAsHomeChange != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSameAsHomeChange(!sameAsHome) }
+                        .padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Same as Home", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                        Text(
+                            text = if (sameAsHome) "Locked to Home icon size (${clamped}dp)" else "Customize independently",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                    Switch(checked = sameAsHome, onCheckedChange = onSameAsHomeChange)
+                }
+                HorizontalDivider(color = HairlineBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2315,8 +2568,8 @@ private fun IconSizeSliderCard(
                 if (dockPillStyle) {
                     Surface(
                         shape = CircleShape,
-                        color = SurfaceDark.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, HairlineBorder.copy(alpha = 0.85f)),
+                        color = resolveComponentContainerColor(),
+                        border = resolveComponentBorder(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(
@@ -2336,13 +2589,16 @@ private fun IconSizeSliderCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Slider(
+                enabled = !locked,
                 value = clamped.toFloat(),
                 onValueChange = { onSizeChange(it.toInt()) },
                 valueRange = minDp.toFloat()..maxDp.toFloat(),
                 colors = SliderDefaults.colors(
                     thumbColor = AccentWhite,
                     activeTrackColor = AccentWhite,
-                    inactiveTrackColor = HairlineBorder
+                    inactiveTrackColor = HairlineBorder,
+                    disabledThumbColor = TextMuted,
+                    disabledActiveTrackColor = TextMuted
                 )
             )
             Row(

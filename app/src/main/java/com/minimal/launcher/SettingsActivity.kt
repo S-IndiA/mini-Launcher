@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.minimal.launcher.data.LauncherHandoverImporter
+import com.minimal.launcher.media.NowPlayingListenerService
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SettingsSubMenu
@@ -51,6 +52,8 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private var pendingHandoverPreview by mutableStateOf<LauncherHandoverImporter.ImportedLayoutPreview?>(null)
+    private var showNowPlayingPermissionDialog by mutableStateOf(false)
+    private var awaitingNotificationPermission by mutableStateOf(false)
 
     private val customWallpaperPicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -198,7 +201,23 @@ class SettingsActivity : ComponentActivity() {
                         onDockIconSizeChange = controller::setDockIconSizeDp,
                         onHomeIconSizeChange = controller::setHomeIconSizeDp,
                         onDrawerIconSizeChange = controller::setDrawerIconSizeDp,
+                        onDockIconSizeSameAsHomeChange = controller::setDockIconSizeSameAsHome,
+                        onDrawerIconSizeSameAsHomeChange = controller::setDrawerIconSizeSameAsHome,
+                        onToggleShowHomeLabels = controller::setShowHomeLabels,
+                        onToggleShowDockLabels = controller::setShowDockLabels,
+                        onToggleShowDrawerLabels = controller::setShowDrawerLabels,
                         onToggleShowDock = controller::setShowDock,
+                        onToggleNowPlaying = { enabled ->
+                            if (!enabled) {
+                                controller.setNowPlayingEnabled(false)
+                            } else if (NowPlayingListenerService.isPermissionGranted(this@SettingsActivity)) {
+                                controller.setNowPlayingEnabled(true)
+                            } else {
+                                showNowPlayingPermissionDialog = true
+                            }
+                        },
+                        onToggleShowRecentApps = controller::setShowRecentApps,
+                        onSelectDrawerTransitionStyle = controller::setDrawerTransitionStyle,
                         onToggleDockApp = controller::toggleDockApp,
                         onSelectWallpaper = controller::setWallpaperId,
                         onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
@@ -242,6 +261,7 @@ class SettingsActivity : ComponentActivity() {
                         onDeleteCategory = controller::deleteCategory,
                         onAssignAppsToCategory = controller::assignAppsToCategory,
                         onUnhideApp = controller::unhideApp,
+                        onHideApp = controller::hideApp,
                         onRerunSetup = {
                             controller.resetSetup()
                             returnToLauncher()
@@ -251,9 +271,53 @@ class SettingsActivity : ComponentActivity() {
                             returnToLauncher()
                         },
                         onSetDefaultLauncher = {
-                            defaultLauncherPicker.launch(controller.createSetDefaultLauncherIntent())
+                            launchDefaultLauncherPickerSafe()
                         }
                     )
+
+                    if (showNowPlayingPermissionDialog) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                showNowPlayingPermissionDialog = false
+                                controller.setNowPlayingEnabled(false)
+                            },
+                            title = { Text("Enable Notification Access") },
+                            text = {
+                                Text(
+                                    text = "Now Playing reads active media session metadata and playback controls while leaving notification messages private. Grant Notification Access on the next screen to enable it.",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showNowPlayingPermissionDialog = false
+                                    awaitingNotificationPermission = true
+                                    try {
+                                        startActivity(NowPlayingListenerService.createPermissionSettingsIntent())
+                                    } catch (_: Exception) {
+                                        awaitingNotificationPermission = false
+                                        controller.setNowPlayingEnabled(false)
+                                        Toast.makeText(
+                                            this@SettingsActivity,
+                                            "Unable to open Notification Access settings",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }) {
+                                    Text("Open Settings")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    showNowPlayingPermissionDialog = false
+                                    awaitingNotificationPermission = false
+                                    controller.setNowPlayingEnabled(false)
+                                }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        )
+                    }
 
                     pendingHandoverPreview?.let { preview ->
                         AlertDialog(
@@ -304,6 +368,25 @@ class SettingsActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         controller.refreshApps()
+        val granted = NowPlayingListenerService.isPermissionGranted(this)
+        if (awaitingNotificationPermission) {
+            awaitingNotificationPermission = false
+            controller.setNowPlayingEnabled(granted)
+        } else if (controller.uiState.value.nowPlayingEnabled && !granted) {
+            controller.setNowPlayingEnabled(false)
+        }
+    }
+
+    private fun launchDefaultLauncherPickerSafe() {
+        try {
+            defaultLauncherPicker.launch(controller.createSetDefaultLauncherIntent())
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Unable to open Default Home settings", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

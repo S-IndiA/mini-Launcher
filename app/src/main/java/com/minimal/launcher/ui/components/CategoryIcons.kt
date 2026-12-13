@@ -1,6 +1,7 @@
 package com.minimal.launcher.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
@@ -12,7 +13,6 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Newspaper
@@ -54,7 +54,7 @@ object CategoryIcons {
             "food" -> Icons.Outlined.Restaurant
             "health" -> Icons.Outlined.FavoriteBorder
             "news" -> Icons.Outlined.Newspaper
-            "education" -> Icons.Outlined.MenuBook
+            "education" -> Icons.AutoMirrored.Outlined.MenuBook
             "entertainment" -> Icons.Outlined.SportsEsports
             "utilities" -> Icons.Outlined.Build
             "work", "__work_profile_folder__" -> Icons.Outlined.WorkOutline
