@@ -22,8 +22,7 @@ data class InstalledApp(
     val isSystemApp: Boolean,
     val icon: Drawable? = null,
     val userHandleSerial: Long? = null,
-    val isWorkProfile: Boolean = false,
-    val cloneIndex: Int = 0
+    val isWorkProfile: Boolean = false
 )
 
 /**
@@ -124,11 +123,28 @@ enum class AppDrawerStyle(
  */
 enum class FolderSortMode(val id: String, val title: String) {
     ALPHABETICAL("alphabetical", "A–Z"),
-    MOST_APPS("most_apps", "Most apps");
+    MOST_APPS("most_apps", "Most apps"),
+    CUSTOM("custom", "Custom Order");
 
     companion object {
         fun fromId(id: String?): FolderSortMode =
             entries.firstOrNull { it.id == id } ?: ALPHABETICAL
+    }
+}
+
+/**
+ * Selectable transition animations when opening or closing the App Drawer.
+ */
+enum class DrawerTransitionStyle(val id: String, val title: String, val subtitle: String) {
+    SLIDE_UP("slide_up", "Slide Up", "Smooth physical vertical slide transition"),
+    MORPH_SLIDE("morph_slide", "Morph & Slide", "Dock morphs seamlessly into Recent Apps"),
+    SCALE_ZOOM("scale_zoom", "Scale & Zoom", "Expand smoothly from Home center"),
+    FADE_RISE("fade_rise", "Fade & Rise", "Gentle vertical rise with fade"),
+    DEPTH_STACK("depth_stack", "Depth Stack", "Layered depth card entrance above Home");
+
+    companion object {
+        fun fromId(id: String?): DrawerTransitionStyle =
+            entries.firstOrNull { it.id == id } ?: MORPH_SLIDE
     }
 }
 
@@ -187,6 +203,7 @@ enum class ComponentBorderStyle(val id: String, val title: String, val widthDp: 
 data class ComponentSurfaceConfig(
     val colorPreset: ComponentSurfaceColor = ComponentSurfaceColor.CLASSIC,
     val transparencyPercent: Int = 18,
+    val opaqueFilterPercent: Int = 82,
     val blurEnabled: Boolean = true,
     val borderStyle: ComponentBorderStyle = ComponentBorderStyle.HAIRLINE
 )
@@ -197,7 +214,10 @@ data class HomeSpacingConfig(
     val cellSpacingDp: Int = 6,
     val dockTopMarginDp: Int = 12,
     val dockBottomMarginDp: Int = 4,
-    val iconLabelGapDp: Int = 4
+    val iconLabelGapDp: Int = 4,
+    val dockHorizontalPaddingDp: Int = 18,
+    val dockVerticalPaddingDp: Int = 10,
+    val dockIconSpacingDp: Int = 6
 )
 
 data class FolderSpacingConfig(
@@ -211,7 +231,8 @@ data class DrawerSpacingConfig(
     val verticalMarginDp: Int = 12,
     val itemRowSpacingDp: Int = 10,
     val itemColSpacingDp: Int = 8,
-    val topBarClearanceDp: Int = 8
+    val topBarClearanceDp: Int = 8,
+    val cellPaddingDp: Int = 4
 )
 
 data class LauncherSpacingConfig(
@@ -225,15 +246,6 @@ data class DrawerFolderItem(
     val name: String,
     val packages: List<String> = emptyList()
 )
-
-data class ClonedAppEntry(
-    val id: String,
-    val packageName: String,
-    val label: String,
-    val profileIndex: Int
-)
-
-const val MAX_CLONES = 5
 
 /**
  * A folder placed on a specific Home screen page.
@@ -283,10 +295,19 @@ data class LauncherStateData(
     val iconPackTonePercent: Int = 8,
     val iconPackUseMaterialYou: Boolean = false,
     val thirdPartyIconPackPackage: String? = null,
-    val dockIconSizeDp: Int = 40,
-    val homeIconSizeDp: Int = 34,
-    val drawerIconSizeDp: Int = 40,
+    val dockIconSizeDp: Int = 60,
+    val homeIconSizeDp: Int = 60,
+    val drawerIconSizeDp: Int = 60,
+    val dockIconSizeSameAsHome: Boolean = false,
+    val drawerIconSizeSameAsHome: Boolean = false,
+    val showHomeLabels: Boolean = true,
+    val showDockLabels: Boolean = false,
+    val showDrawerLabels: Boolean = true,
     val showDock: Boolean = true,
+    val nowPlayingEnabled: Boolean = false,
+    val showRecentApps: Boolean = true,
+    val recentAppPackages: List<String> = emptyList(),
+    val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
     val wallpaperId: String = "system",
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
     val swipeDownAction: GestureAction = GestureAction.OPEN_NOTIFICATIONS,
@@ -325,12 +346,15 @@ data class LauncherStateData(
     val workPreGroupAssignments: Map<String, String> = emptyMap(),
     val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val hvDrawerOrder: List<String> = emptyList(),
+    val categoryOrder: List<String> = emptyList(),
+    val tabCategoryOrder: List<String> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
-    val clonedApps: List<ClonedAppEntry> = emptyList(),
     val lastSeenChangelogVersionCode: Int = 0
 )
 
 enum class SpacingEditorTarget {
-    HOME_AND_DOCK,
+    HOME,
+    DOCK,
     APP_DRAWER
 }

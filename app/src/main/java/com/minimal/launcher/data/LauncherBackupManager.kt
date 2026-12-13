@@ -13,11 +13,11 @@ import java.util.zip.ZipOutputStream
 /**
  * Full local Backup & Restore (.json and .zip) with schema versioning covering
  * Home screen grid layout, Dock, folders, spacing/appearance preferences,
- * gesture mappings, clone metadata, and changelog state.
+ * gesture mappings, and changelog state.
  */
 object LauncherBackupManager {
 
-    const val BACKUP_SCHEMA_VERSION = 1
+    const val BACKUP_SCHEMA_VERSION = 2
     private const val ZIP_ENTRY_NAME = "launcher_backup.json"
 
     data class BackupImportResult(
@@ -27,88 +27,79 @@ object LauncherBackupManager {
     )
 
     fun exportToJson(state: LauncherStateData, appVersionCode: Int): String {
+        val s = LauncherStorage.sanitizeState(state)
         val root = JSONObject().apply {
             put("schemaVersion", BACKUP_SCHEMA_VERSION)
             put("appVersionCode", appVersionCode)
             put("exportedAtMillis", System.currentTimeMillis())
 
-            put("setupCompleted", state.setupCompleted)
-            put("themeMode", state.themeMode.id)
-            put("drawerBackgroundMode", state.drawerBackgroundMode.id)
-            put("drawerTransparencyPercent", state.drawerTransparencyPercent)
-            put("folderTransparencyPercent", state.drawerTransparencyPercent)
-            put("enableBlurBehindOverlays", state.enableBlurBehindOverlays)
-            put("minimalMode", state.minimalMode)
-            put("iconPackMode", state.iconPackMode.id)
-            put("iconPackTonePercent", state.iconPackTonePercent)
-            put("iconPackUseMaterialYou", state.iconPackUseMaterialYou)
-            put("thirdPartyIconPackPackage", state.thirdPartyIconPackPackage ?: "")
-            put("dockIconSizeDp", state.dockIconSizeDp)
-            put("homeIconSizeDp", state.homeIconSizeDp)
-            put("drawerIconSizeDp", state.drawerIconSizeDp)
-            put("showDock", state.showDock)
-            put("wallpaperId", state.wallpaperId)
+            put("setupCompleted", s.setupCompleted)
+            put("themeMode", s.themeMode.id)
+            put("drawerBackgroundMode", s.drawerBackgroundMode.id)
+            put("drawerTransparencyPercent", s.drawerTransparencyPercent)
+            put("folderTransparencyPercent", s.drawerTransparencyPercent)
+            put("enableBlurBehindOverlays", s.enableBlurBehindOverlays)
+            put("surfaceConfig", LauncherStorage.serializeSurfaceConfigObj(s.surfaceConfig))
+            put("showLayoutSwitchQuickSetting", s.showLayoutSwitchQuickSetting)
+            put("minimalMode", s.minimalMode)
+            put("iconPackMode", s.iconPackMode.id)
+            put("iconPackTonePercent", s.iconPackTonePercent)
+            put("iconPackUseMaterialYou", s.iconPackUseMaterialYou)
+            put("thirdPartyIconPackPackage", s.thirdPartyIconPackPackage ?: "")
+            put("dockIconSizeDp", s.dockIconSizeDp)
+            put("homeIconSizeDp", s.homeIconSizeDp)
+            put("drawerIconSizeDp", s.drawerIconSizeDp)
+            put("dockIconSizeSameAsHome", s.dockIconSizeSameAsHome)
+            put("drawerIconSizeSameAsHome", s.drawerIconSizeSameAsHome)
+            put("showHomeLabels", s.showHomeLabels)
+            put("showDockLabels", s.showDockLabels)
+            put("showDrawerLabels", s.showDrawerLabels)
+            put("showDock", s.showDock)
+            put("nowPlayingEnabled", s.nowPlayingEnabled)
+            put("showRecentApps", s.showRecentApps)
+            put("recentAppPackages", JSONArray(s.recentAppPackages))
+            put("drawerTransitionStyle", s.drawerTransitionStyle.id)
+            put("wallpaperId", s.wallpaperId)
 
-            put("drawerStyle", state.drawerStyle.id)
-            put("folderSortMode", state.folderSortMode.id)
-            put("workProfileMode", state.workProfileMode.id)
-            put("workProfileInHvAsFolder", state.workProfileInHvAsFolder)
-            put("workFirstInHvMode", state.workFirstInHvMode)
-            put("workAutoGroupStatus", state.workAutoGroupStatus)
-            put("bottomAlignedApps", state.bottomAlignedApps)
+            put("drawerStyle", s.drawerStyle.id)
+            put("folderSortMode", s.folderSortMode.id)
+            put("workProfileMode", s.workProfileMode.id)
+            put("workProfileInHvAsFolder", s.workProfileInHvAsFolder)
+            put("workFirstInHvMode", s.workFirstInHvMode)
+            put("workAutoGroupStatus", s.workAutoGroupStatus)
+            put("bottomAlignedApps", s.bottomAlignedApps)
 
-            put("homePageCount", state.homePageCount)
-            put("homeGridCols", state.homeGridCols)
-            put("homeGridRows", state.homeGridRows)
-            put("drawerGridCols", state.drawerGridCols)
-            put("drawerGridRows", state.drawerGridRows)
-            put("dockGridCols", state.dockGridCols)
-            put("dockGridRows", state.dockGridRows)
-            put("showHomeApps", state.showHomeApps)
-            put("useHomeSubgrid", state.useHomeSubgrid)
-            put("allowHomeOverlap", state.allowHomeOverlap)
-            put("autoAddNewAppsToHome", state.autoAddNewAppsToHome)
-            put("homeFreeMode", state.homeFreeMode)
-            put("lastSeenChangelogVersionCode", state.lastSeenChangelogVersionCode)
+            put("homePageCount", s.homePageCount)
+            put("homeGridCols", s.homeGridCols)
+            put("homeGridRows", s.homeGridRows)
+            put("drawerGridCols", s.drawerGridCols)
+            put("drawerGridRows", s.drawerGridRows)
+            put("dockGridCols", s.dockGridCols)
+            put("dockGridRows", s.dockGridRows)
+            put("showHomeApps", s.showHomeApps)
+            put("useHomeSubgrid", s.useHomeSubgrid)
+            put("allowHomeOverlap", s.allowHomeOverlap)
+            put("autoAddNewAppsToHome", s.autoAddNewAppsToHome)
+            put("homeFreeMode", s.homeFreeMode)
+            put("lastSeenChangelogVersionCode", s.lastSeenChangelogVersionCode)
 
             put("gestures", JSONObject().apply {
-                put("swipeUp", state.swipeUpAction.id)
-                put("swipeDown", state.swipeDownAction.id)
-                put("doubleTap", state.doubleTapAction.id)
-                put("pinchIn", state.pinchInAction.id)
-                put("pinchOut", state.pinchOutAction.id)
-                put("twoFingerSwipeUp", state.twoFingerSwipeUpAction.id)
-                put("twoFingerSwipeDown", state.twoFingerSwipeDownAction.id)
+                put("swipeUp", s.swipeUpAction.id)
+                put("swipeDown", s.swipeDownAction.id)
+                put("doubleTap", s.doubleTapAction.id)
+                put("pinchIn", s.pinchInAction.id)
+                put("pinchOut", s.pinchOutAction.id)
+                put("twoFingerSwipeUp", s.twoFingerSwipeUpAction.id)
+                put("twoFingerSwipeDown", s.twoFingerSwipeDownAction.id)
                 put("appTargets", JSONObject().apply {
-                    state.gestureAppTargets.forEach { (k, v) -> put(k, v) }
+                    s.gestureAppTargets.forEach { (k, v) -> put(k, v) }
                 })
             })
 
-            put("spacing", JSONObject().apply {
-                put("home", JSONObject().apply {
-                    put("hMargin", state.spacingConfig.home.horizontalMarginDp)
-                    put("vMargin", state.spacingConfig.home.verticalMarginDp)
-                    put("cellGap", state.spacingConfig.home.cellSpacingDp)
-                    put("dockTop", state.spacingConfig.home.dockTopMarginDp)
-                    put("dockBottom", state.spacingConfig.home.dockBottomMarginDp)
-                    put("iconLabelGap", state.spacingConfig.home.iconLabelGapDp)
-                })
-                put("folder", JSONObject().apply {
-                    put("gridGap", state.spacingConfig.folder.internalGridSpacingDp)
-                    put("padding", state.spacingConfig.folder.containerPaddingDp)
-                    put("iconLabelGap", state.spacingConfig.folder.iconLabelGapDp)
-                })
-                put("drawer", JSONObject().apply {
-                    put("hMargin", state.spacingConfig.drawer.horizontalMarginDp)
-                    put("vMargin", state.spacingConfig.drawer.verticalMarginDp)
-                    put("rowGap", state.spacingConfig.drawer.itemRowSpacingDp)
-                    put("colGap", state.spacingConfig.drawer.itemColSpacingDp)
-                    put("topClearance", state.spacingConfig.drawer.topBarClearanceDp)
-                })
-            })
+            put("spacing", LauncherStorage.serializeSpacingConfigObj(s.spacingConfig))
 
             put("categories", JSONArray().apply {
-                state.categories.forEach { cat ->
+                s.categories.forEach { cat ->
                     put(JSONObject().apply {
                         put("id", cat.id)
                         put("name", cat.name)
@@ -117,16 +108,16 @@ object LauncherBackupManager {
                 }
             })
             put("assignments", JSONObject().apply {
-                state.assignments.forEach { (k, v) -> put(k, v) }
+                s.assignments.forEach { (k, v) -> put(k, v) }
             })
-            put("pinnedPackages", JSONArray(state.pinnedPackages))
-            put("dockPackages", JSONArray(state.dockPackages))
-            put("hiddenPackages", JSONArray(state.hiddenPackages.toList()))
+            put("pinnedPackages", JSONArray(s.pinnedPackages))
+            put("dockPackages", JSONArray(s.dockPackages))
+            put("hiddenPackages", JSONArray(s.hiddenPackages.toList()))
             put("homeAppPages", JSONObject().apply {
-                state.homeAppPages.forEach { (k, v) -> put(k, v) }
+                s.homeAppPages.forEach { (k, v) -> put(k, v) }
             })
             put("homeAppPositions", JSONObject().apply {
-                state.homeAppPositions.forEach { (pkg, pos) ->
+                s.homeAppPositions.forEach { (pkg, pos) ->
                     put(pkg, JSONObject().apply {
                         put("x", pos.xFraction.toDouble())
                         put("y", pos.yFraction.toDouble())
@@ -134,7 +125,7 @@ object LauncherBackupManager {
                 }
             })
             put("homeFolders", JSONArray().apply {
-                state.homeFolders.forEach { f ->
+                s.homeFolders.forEach { f ->
                     put(JSONObject().apply {
                         put("id", f.id)
                         put("name", f.name)
@@ -147,7 +138,7 @@ object LauncherBackupManager {
                 }
             })
             put("homeWidgets", JSONArray().apply {
-                state.homeWidgets.forEach { w ->
+                s.homeWidgets.forEach { w ->
                     put(JSONObject().apply {
                         put("id", w.appWidgetId)
                         put("page", w.pageIndex)
@@ -161,7 +152,7 @@ object LauncherBackupManager {
                 }
             })
             put("drawerFolders", JSONArray().apply {
-                state.drawerFolders.forEach { f ->
+                s.drawerFolders.forEach { f ->
                     put(JSONObject().apply {
                         put("id", f.id)
                         put("name", f.name)
@@ -169,15 +160,11 @@ object LauncherBackupManager {
                     })
                 }
             })
-            put("clonedApps", JSONArray().apply {
-                state.clonedApps.take(MAX_CLONES).forEach { c ->
-                    put(JSONObject().apply {
-                        put("id", c.id)
-                        put("pkg", c.packageName)
-                        put("label", c.label)
-                        put("profileIndex", c.profileIndex)
-                    })
-                }
+            put("hvDrawerOrder", JSONArray(s.hvDrawerOrder))
+            put("categoryOrder", JSONArray(s.categoryOrder))
+            put("tabCategoryOrder", JSONArray(s.tabCategoryOrder))
+            put("categoryAppOrders", JSONObject().apply {
+                s.categoryAppOrders.forEach { (k, v) -> put(k, JSONArray(v)) }
             })
         }
         return root.toString(2)
@@ -230,8 +217,8 @@ object LauncherBackupManager {
     fun importFromJson(rawJson: String): BackupImportResult {
         val root = JSONObject(rawJson)
         val schemaVersion = root.optInt("schemaVersion", 1)
-        if (schemaVersion > BACKUP_SCHEMA_VERSION) {
-            error("Backup schema v$schemaVersion is newer than supported v$BACKUP_SCHEMA_VERSION")
+        if (schemaVersion < 1 || schemaVersion > BACKUP_SCHEMA_VERSION) {
+            error("Backup schema v$schemaVersion is unsupported (supported: 1..$BACKUP_SCHEMA_VERSION)")
         }
         val exportedAt = root.optLong("exportedAtMillis", 0L)
 
@@ -239,43 +226,18 @@ object LauncherBackupManager {
         val gestureTargetsObj = gestures?.optJSONObject("appTargets")
         val gestureTargets = buildMap {
             gestureTargetsObj?.keys()?.forEach { key ->
-                put(key, gestureTargetsObj.optString(key))
+                put(key, gestureTargetsObj.optString(key, ""))
             }
         }
 
-        val spacingObj = root.optJSONObject("spacing")
-        val homeSpacing = spacingObj?.optJSONObject("home")
-        val folderSpacing = spacingObj?.optJSONObject("folder")
-        val drawerSpacing = spacingObj?.optJSONObject("drawer")
-        val spacing = LauncherSpacingConfig(
-            home = HomeSpacingConfig(
-                horizontalMarginDp = (homeSpacing?.optInt("hMargin", 16) ?: 16).coerceIn(0, 48),
-                verticalMarginDp = (homeSpacing?.optInt("vMargin", 12) ?: 12).coerceIn(0, 48),
-                cellSpacingDp = (homeSpacing?.optInt("cellGap", 6) ?: 6).coerceIn(0, 24),
-                dockTopMarginDp = (homeSpacing?.optInt("dockTop", 12) ?: 12).coerceIn(0, 36),
-                dockBottomMarginDp = (homeSpacing?.optInt("dockBottom", 4) ?: 4).coerceIn(0, 36),
-                iconLabelGapDp = (homeSpacing?.optInt("iconLabelGap", 4) ?: 4).coerceIn(0, 16)
-            ),
-            folder = FolderSpacingConfig(
-                internalGridSpacingDp = (folderSpacing?.optInt("gridGap", 8) ?: 8).coerceIn(0, 24),
-                containerPaddingDp = (folderSpacing?.optInt("padding", 16) ?: 16).coerceIn(4, 36),
-                iconLabelGapDp = (folderSpacing?.optInt("iconLabelGap", 6) ?: 6).coerceIn(0, 16)
-            ),
-            drawer = DrawerSpacingConfig(
-                horizontalMarginDp = (drawerSpacing?.optInt("hMargin", 16) ?: 16).coerceIn(0, 48),
-                verticalMarginDp = (drawerSpacing?.optInt("vMargin", 12) ?: 12).coerceIn(0, 48),
-                itemRowSpacingDp = (drawerSpacing?.optInt("rowGap", 10) ?: 10).coerceIn(0, 28),
-                itemColSpacingDp = (drawerSpacing?.optInt("colGap", 8) ?: 8).coerceIn(0, 24),
-                topBarClearanceDp = (drawerSpacing?.optInt("topClearance", 8) ?: 8).coerceIn(0, 36)
-            )
-        )
+        val spacing = LauncherStorage.parseSpacingConfigObj(root.optJSONObject("spacing"))
 
         val categories = mutableListOf<AppCategory>()
         val catArr = root.optJSONArray("categories") ?: JSONArray()
         for (i in 0 until catArr.length()) {
             val obj = catArr.optJSONObject(i) ?: continue
-            val id = obj.optString("id").trim()
-            val name = obj.optString("name").trim()
+            val id = LauncherInputValidator.sanitizeName(obj.optString("id", ""), "", 48)
+            val name = LauncherInputValidator.sanitizeName(obj.optString("name", ""))
             if (id.isNotEmpty() && name.isNotEmpty()) {
                 categories.add(AppCategory(id = id, name = name, description = obj.optString("description", "")))
             }
@@ -283,7 +245,7 @@ object LauncherBackupManager {
 
         val assignments = mutableMapOf<String, String>()
         val assignObj = root.optJSONObject("assignments")
-        assignObj?.keys()?.forEach { key -> assignments[key] = assignObj.optString(key) }
+        assignObj?.keys()?.forEach { key -> assignments[key] = assignObj.optString(key, "") }
 
         val pinned = readStringList(root.optJSONArray("pinnedPackages"))
         val dock = readStringList(root.optJSONArray("dockPackages")).take(24)
@@ -298,8 +260,8 @@ object LauncherBackupManager {
         posObj?.keys()?.forEach { pkg ->
             val p = posObj.optJSONObject(pkg) ?: return@forEach
             homeAppPositions[pkg] = HomeAppPosition(
-                xFraction = p.optDouble("x", 0.0).toFloat().coerceIn(0f, 1f),
-                yFraction = p.optDouble("y", 0.0).toFloat().coerceIn(0f, 1f)
+                xFraction = LauncherInputValidator.clampFraction(p.optDouble("x", 0.0).toFloat()),
+                yFraction = LauncherInputValidator.clampFraction(p.optDouble("y", 0.0).toFloat())
             )
         }
 
@@ -307,18 +269,18 @@ object LauncherBackupManager {
         val hfArr = root.optJSONArray("homeFolders") ?: JSONArray()
         for (i in 0 until hfArr.length()) {
             val obj = hfArr.optJSONObject(i) ?: continue
-            val id = obj.optString("id")
+            val id = obj.optString("id", "")
             val pkgs = readStringList(obj.optJSONArray("pkgs"))
             if (id.isNotBlank() && pkgs.isNotEmpty()) {
                 homeFolders.add(
                     HomeFolderItem(
                         id = id,
-                        name = obj.optString("name", "Folder"),
+                        name = LauncherInputValidator.sanitizeName(obj.optString("name", "Folder"), "Folder"),
                         pageIndex = obj.optInt("page", 0).coerceAtLeast(0),
                         packages = pkgs,
-                        xFraction = obj.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f),
-                        yFraction = obj.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f),
-                        style = HomeFolderStyle.fromId(obj.optString("style", null))
+                        xFraction = LauncherInputValidator.clampFraction(obj.optDouble("x", 0.5).toFloat()),
+                        yFraction = LauncherInputValidator.clampFraction(obj.optDouble("y", 0.5).toFloat()),
+                        style = HomeFolderStyle.fromId(LauncherStorage.optNullableString(obj, "style"))
                     )
                 )
             }
@@ -334,10 +296,10 @@ object LauncherBackupManager {
                     HomeWidgetItem(
                         appWidgetId = id,
                         pageIndex = obj.optInt("page", 0).coerceAtLeast(0),
-                        col = obj.optInt("col", 0).coerceAtLeast(0),
-                        row = obj.optInt("row", 0).coerceAtLeast(0),
-                        colSpan = obj.optInt("colSpan", 4).coerceAtLeast(1),
-                        rowSpan = obj.optInt("rowSpan", 2).coerceAtLeast(1),
+                        col = obj.optInt("col", 0).coerceIn(0, 7),
+                        row = obj.optInt("row", 0).coerceIn(0, 9),
+                        colSpan = obj.optInt("colSpan", 4).coerceIn(1, 8),
+                        rowSpan = obj.optInt("rowSpan", 2).coerceIn(1, 10),
                         isPlaceholder = obj.optBoolean("placeholder", false),
                         placeholderLabel = obj.optString("label", "")
                     )
@@ -349,99 +311,103 @@ object LauncherBackupManager {
         val dfArr = root.optJSONArray("drawerFolders") ?: JSONArray()
         for (i in 0 until dfArr.length()) {
             val obj = dfArr.optJSONObject(i) ?: continue
-            val id = obj.optString("id").trim()
-            val name = obj.optString("name").trim()
+            val id = obj.optString("id", "").trim()
+            val name = LauncherInputValidator.sanitizeName(obj.optString("name", ""))
             val pkgs = readStringList(obj.optJSONArray("pkgs"))
             if (id.isNotEmpty() && name.isNotEmpty()) {
                 drawerFolders.add(DrawerFolderItem(id = id, name = name, packages = pkgs))
             }
         }
 
-        val clonedApps = mutableListOf<ClonedAppEntry>()
-        val cloneArr = root.optJSONArray("clonedApps") ?: JSONArray()
-        for (i in 0 until cloneArr.length()) {
-            if (clonedApps.size >= MAX_CLONES) break
-            val obj = cloneArr.optJSONObject(i) ?: continue
-            val id = obj.optString("id").trim()
-            val pkg = obj.optString("pkg").trim()
-            val label = obj.optString("label").trim()
-            if (id.isNotEmpty() && pkg.isNotEmpty() && label.isNotEmpty()) {
-                clonedApps.add(
-                    ClonedAppEntry(
-                        id = id,
-                        packageName = pkg,
-                        label = label,
-                        profileIndex = obj.optInt("profileIndex", i + 1).coerceAtLeast(1)
-                    )
-                )
-            }
+        val categoryAppOrders = mutableMapOf<String, List<String>>()
+        val catOrdersObj = root.optJSONObject("categoryAppOrders")
+        catOrdersObj?.keys()?.forEach { key ->
+            val list = readStringList(catOrdersObj.optJSONArray(key))
+            if (list.isNotEmpty()) categoryAppOrders[key] = list
         }
 
         val transparency = root.optInt("drawerTransparencyPercent", 20).coerceIn(0, 100)
-        val drawerStyle = AppDrawerStyle.fromId(root.optString("drawerStyle", null))
+        val drawerStyle = AppDrawerStyle.fromId(LauncherStorage.optNullableString(root, "drawerStyle"))
+        val workProfileMode = WorkProfileDisplayMode.fromId(LauncherStorage.optNullableString(root, "workProfileMode"))
 
-        val stateData = LauncherStateData(
-            setupCompleted = root.optBoolean("setupCompleted", true),
-            categories = if (categories.isEmpty()) DefaultCategories.initial else categories,
-            assignments = assignments,
-            pinnedPackages = pinned,
-            dockPackages = dock,
-            hiddenPackages = hidden,
-            bottomAlignedApps = root.optBoolean("bottomAlignedApps", false),
-            drawerTransparencyPercent = transparency,
-            folderTransparencyPercent = transparency,
-            folderSortMode = FolderSortMode.fromId(root.optString("folderSortMode", null)),
-            themeMode = LauncherThemeMode.fromId(root.optString("themeMode", null)),
-            drawerBackgroundMode = DrawerBackgroundMode.fromId(root.optString("drawerBackgroundMode", null)),
-            iconPackMode = IconPackMode.fromId(root.optString("iconPackMode", null)),
-            iconPackTonePercent = root.optInt("iconPackTonePercent", 8).coerceIn(0, 100),
-            iconPackUseMaterialYou = root.optBoolean("iconPackUseMaterialYou", false),
-            thirdPartyIconPackPackage = root.optString("thirdPartyIconPackPackage", "").ifBlank { null },
-            dockIconSizeDp = root.optInt("dockIconSizeDp", 40).coerceIn(20, 64),
-            homeIconSizeDp = root.optInt("homeIconSizeDp", 34).coerceIn(20, 72),
-            drawerIconSizeDp = root.optInt("drawerIconSizeDp", 40).coerceIn(20, 72),
-            showDock = root.optBoolean("showDock", true),
-            wallpaperId = root.optString("wallpaperId", "system"),
-            swipeUpAction = GestureAction.fromId(gestures?.optString("swipeUp", null), GestureAction.OPEN_DRAWER),
-            swipeDownAction = GestureAction.fromId(gestures?.optString("swipeDown", null), GestureAction.OPEN_NOTIFICATIONS),
-            doubleTapAction = GestureAction.fromId(gestures?.optString("doubleTap", null), GestureAction.OPEN_SEARCH),
-            pinchInAction = GestureAction.fromId(gestures?.optString("pinchIn", null), GestureAction.EDIT_HOME),
-            pinchOutAction = GestureAction.fromId(gestures?.optString("pinchOut", null), GestureAction.EDIT_HOME),
-            twoFingerSwipeUpAction = GestureAction.fromId(gestures?.optString("twoFingerSwipeUp", null), GestureAction.OPEN_SETTINGS),
-            twoFingerSwipeDownAction = GestureAction.fromId(gestures?.optString("twoFingerSwipeDown", null), GestureAction.TOGGLE_MINIMAL_MODE),
-            gestureAppTargets = gestureTargets,
-            homePageCount = root.optInt("homePageCount", 1).coerceAtLeast(1),
-            homeAppPages = homeAppPages,
-            homeWidgets = homeWidgets,
-            showHomeApps = root.optBoolean("showHomeApps", true),
-            useHomeSubgrid = root.optBoolean("useHomeSubgrid", false),
-            allowHomeOverlap = root.optBoolean("allowHomeOverlap", false),
-            autoAddNewAppsToHome = root.optBoolean("autoAddNewAppsToHome", true),
-            homeFreeMode = root.optBoolean("homeFreeMode", true),
-            homeAppPositions = homeAppPositions,
-            homeFolders = homeFolders,
-            homeGridCols = root.optInt("homeGridCols", 4).coerceIn(3, 8),
-            homeGridRows = root.optInt("homeGridRows", 5).coerceIn(4, 10),
-            drawerGridCols = root.optInt("drawerGridCols", 4).coerceIn(2, 8),
-            drawerGridRows = root.optInt("drawerGridRows", 6).coerceIn(2, 12),
-            dockGridCols = root.optInt("dockGridCols", 5).coerceIn(1, 8),
-            dockGridRows = root.optInt("dockGridRows", 1).coerceIn(1, 3),
-            drawerStyle = drawerStyle,
-            useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
-            minimalMode = root.optBoolean("minimalMode", false),
-            enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
-            workProfileMode = WorkProfileDisplayMode.fromId(root.optString("workProfileMode", "")),
-            workProfileInHvAsFolder = if (root.has("workProfileInHvAsFolder")) {
-                root.optBoolean("workProfileInHvAsFolder", false)
-            } else {
-                WorkProfileDisplayMode.fromId(root.optString("workProfileMode", "")) == WorkProfileDisplayMode.FOLDER
-            },
-            workFirstInHvMode = root.optBoolean("workFirstInHvMode", false),
-            workAutoGroupStatus = root.optString("workAutoGroupStatus", "none").ifBlank { "none" },
-            spacingConfig = spacing,
-            drawerFolders = drawerFolders,
-            clonedApps = clonedApps,
-            lastSeenChangelogVersionCode = root.optInt("lastSeenChangelogVersionCode", 0)
+        val stateData = LauncherStorage.sanitizeState(
+            LauncherStateData(
+                setupCompleted = root.optBoolean("setupCompleted", true),
+                categories = if (categories.isEmpty()) DefaultCategories.initial else categories,
+                assignments = assignments,
+                pinnedPackages = pinned,
+                dockPackages = dock,
+                hiddenPackages = hidden,
+                bottomAlignedApps = root.optBoolean("bottomAlignedApps", false),
+                drawerTransparencyPercent = transparency,
+                folderTransparencyPercent = transparency,
+                folderSortMode = FolderSortMode.fromId(LauncherStorage.optNullableString(root, "folderSortMode")),
+                themeMode = LauncherThemeMode.fromId(LauncherStorage.optNullableString(root, "themeMode")),
+                drawerBackgroundMode = DrawerBackgroundMode.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundMode")),
+                iconPackMode = IconPackMode.fromId(LauncherStorage.optNullableString(root, "iconPackMode")),
+                iconPackTonePercent = root.optInt("iconPackTonePercent", 8).coerceIn(0, 100),
+                iconPackUseMaterialYou = root.optBoolean("iconPackUseMaterialYou", false),
+                thirdPartyIconPackPackage = LauncherStorage.optNullableString(root, "thirdPartyIconPackPackage"),
+                dockIconSizeDp = LauncherInputValidator.clampIconSizeDp(root.optInt("dockIconSizeDp", 60)),
+                homeIconSizeDp = LauncherInputValidator.clampIconSizeDp(root.optInt("homeIconSizeDp", 60)),
+                drawerIconSizeDp = LauncherInputValidator.clampIconSizeDp(root.optInt("drawerIconSizeDp", 60)),
+                dockIconSizeSameAsHome = root.optBoolean("dockIconSizeSameAsHome", false),
+                drawerIconSizeSameAsHome = root.optBoolean("drawerIconSizeSameAsHome", false),
+                showHomeLabels = root.optBoolean("showHomeLabels", true),
+                showDockLabels = root.optBoolean("showDockLabels", false),
+                showDrawerLabels = root.optBoolean("showDrawerLabels", true),
+                showDock = root.optBoolean("showDock", true),
+                nowPlayingEnabled = root.optBoolean("nowPlayingEnabled", false),
+                showRecentApps = root.optBoolean("showRecentApps", true),
+                recentAppPackages = readStringList(root.optJSONArray("recentAppPackages")),
+                drawerTransitionStyle = DrawerTransitionStyle.fromId(LauncherStorage.optNullableString(root, "drawerTransitionStyle")),
+                wallpaperId = LauncherStorage.optNullableString(root, "wallpaperId") ?: "system",
+                swipeUpAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "swipeUp"), GestureAction.OPEN_DRAWER),
+                swipeDownAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "swipeDown"), GestureAction.OPEN_NOTIFICATIONS),
+                doubleTapAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "doubleTap"), GestureAction.OPEN_SEARCH),
+                pinchInAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "pinchIn"), GestureAction.EDIT_HOME),
+                pinchOutAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "pinchOut"), GestureAction.EDIT_HOME),
+                twoFingerSwipeUpAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "twoFingerSwipeUp"), GestureAction.OPEN_SETTINGS),
+                twoFingerSwipeDownAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "twoFingerSwipeDown"), GestureAction.TOGGLE_MINIMAL_MODE),
+                gestureAppTargets = gestureTargets,
+                homePageCount = root.optInt("homePageCount", 1).coerceAtLeast(1),
+                homeAppPages = homeAppPages,
+                homeWidgets = homeWidgets,
+                showHomeApps = root.optBoolean("showHomeApps", true),
+                useHomeSubgrid = root.optBoolean("useHomeSubgrid", false),
+                allowHomeOverlap = root.optBoolean("allowHomeOverlap", false),
+                autoAddNewAppsToHome = root.optBoolean("autoAddNewAppsToHome", true),
+                homeFreeMode = root.optBoolean("homeFreeMode", true),
+                homeAppPositions = homeAppPositions,
+                homeFolders = homeFolders,
+                homeGridCols = root.optInt("homeGridCols", 4).coerceIn(3, 8),
+                homeGridRows = root.optInt("homeGridRows", 5).coerceIn(4, 10),
+                drawerGridCols = root.optInt("drawerGridCols", 4).coerceIn(2, 8),
+                drawerGridRows = root.optInt("drawerGridRows", 6).coerceIn(2, 12),
+                dockGridCols = root.optInt("dockGridCols", 5).coerceIn(1, 8),
+                dockGridRows = root.optInt("dockGridRows", 1).coerceIn(1, 3),
+                drawerStyle = drawerStyle,
+                useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
+                minimalMode = root.optBoolean("minimalMode", false),
+                enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
+                surfaceConfig = LauncherStorage.parseSurfaceConfigObj(root.optJSONObject("surfaceConfig")),
+                showLayoutSwitchQuickSetting = root.optBoolean("showLayoutSwitchQuickSetting", true),
+                workProfileMode = workProfileMode,
+                workProfileInHvAsFolder = if (root.has("workProfileInHvAsFolder")) {
+                    root.optBoolean("workProfileInHvAsFolder", false)
+                } else {
+                    workProfileMode == WorkProfileDisplayMode.FOLDER
+                },
+                workFirstInHvMode = root.optBoolean("workFirstInHvMode", false),
+                workAutoGroupStatus = LauncherStorage.optNullableString(root, "workAutoGroupStatus") ?: "none",
+                spacingConfig = spacing,
+                drawerFolders = drawerFolders,
+                hvDrawerOrder = readStringList(root.optJSONArray("hvDrawerOrder")),
+                categoryOrder = readStringList(root.optJSONArray("categoryOrder")),
+                tabCategoryOrder = readStringList(root.optJSONArray("tabCategoryOrder")),
+                categoryAppOrders = categoryAppOrders,
+                lastSeenChangelogVersionCode = root.optInt("lastSeenChangelogVersionCode", 0)
+            )
         )
 
         return BackupImportResult(
@@ -455,7 +421,7 @@ object LauncherBackupManager {
         if (arr == null) return emptyList()
         return buildList(arr.length()) {
             for (i in 0 until arr.length()) {
-                arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+                arr.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { add(it) }
             }
         }
     }

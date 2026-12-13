@@ -124,29 +124,28 @@ fun WidgetPickerDialog(
         providers
             .filter { it?.provider != null }
             .groupBy { it.provider.packageName }
-            .map { (pkg, pkgProviders) ->
+            .mapNotNull { (pkg, pkgProviders) ->
                 val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
-                val appLabel = if (appInfo != null) {
-                    runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrNull().orEmpty().ifBlank { pkg }
-                } else {
-                    pkg
-                }
-                val appIcon = if (appInfo != null) {
-                    runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
-                } else {
-                    null
-                }
+                if (appInfo == null || !appInfo.enabled) return@mapNotNull null
+                val appLabel = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrNull()
+                    .orEmpty()
+                    .ifBlank { pkg }
+                val appIcon = runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
                 val entries = pkgProviders
-                    .map { info ->
+                    .mapNotNull { info ->
+                        val providerPkg = info.provider?.packageName ?: return@mapNotNull null
+                        if (providerPkg != pkg) return@mapNotNull null
                         val (cols, rows) = inferSpan(info)
+                        val widgetLabel = runCatching { info.loadLabel(pm) }.getOrNull().orEmpty().ifBlank { appLabel }
                         WidgetEntry(
                             info = info,
-                            label = info.loadLabel(pm).orEmpty().ifBlank { appLabel },
+                            label = widgetLabel,
                             colSpan = cols,
                             rowSpan = rows
                         )
                     }
                     .sortedWith(compareBy<WidgetEntry> { it.label.lowercase() }.thenBy { it.colSpan * it.rowSpan })
+                if (entries.isEmpty()) return@mapNotNull null
                 WidgetAppGroup(
                     packageName = pkg,
                     appLabel = appLabel,
@@ -183,7 +182,7 @@ fun WidgetPickerDialog(
         val surfaceColor = resolveComponentContainerColor(alphaBoost = 0.08f)
         val surfaceBorder = resolveComponentBorder()
         val cardColor = resolveComponentContainerColor()
-        val badgeBorder = surfaceBorder ?: BorderStroke(1.dp, HairlineBorder)
+        val badgeBorder = surfaceBorder
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = surfaceColor
@@ -459,8 +458,8 @@ private fun WidgetVisualPreview(
             else -> {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = SurfaceElevated.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, HairlineBorder),
+                    color = resolveComponentContainerColor(),
+                    border = resolveComponentBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
