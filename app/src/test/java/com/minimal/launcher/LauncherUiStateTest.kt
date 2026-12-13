@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
@@ -40,7 +41,7 @@ class LauncherUiStateTest {
     @Test
     fun `visibleApps excludes hidden packages`() {
         assertEquals(
-            listOf(bankApp, shopApp, newApp),
+            listOf(shopApp, bankApp, newApp),
             baseState.visibleApps
         )
     }
@@ -387,7 +388,10 @@ class LauncherUiStateTest {
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.WALLPAPER.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.THEME.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.ICON_PACK.parentMenu())
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.SPACING.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.PERSONALIZE.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.LAYOUTS.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.HIDDEN_APPS.parentMenu())
         assertEquals(SettingsSubMenu.DOCK, SettingsSubMenu.DOCK_APPS.parentMenu())
         assertEquals(SettingsSubMenu.CATEGORIES, SettingsSubMenu.CATEGORY_APPS.parentMenu())
         assertEquals(SettingsSubMenu.GESTURES, SettingsSubMenu.GESTURE_ACTION.parentMenu())
@@ -402,5 +406,106 @@ class LauncherUiStateTest {
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId(null))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("unknown"))
         assertEquals("Categories", AppDrawerStyle.FOLDERS.title)
+    }
+
+    @Test
+    fun `global 60dp defaults Same as Home sync and Dock default enabled behave consistently`() {
+        val defaultState = LauncherUiState()
+        assertTrue(defaultState.showDock)
+        assertEquals(60, defaultState.homeIconSizeDp)
+        assertEquals(60, defaultState.dockIconSizeDp)
+        assertEquals(60, defaultState.drawerIconSizeDp)
+        assertEquals(60, defaultState.effectiveDockIconSizeDp)
+        assertEquals(60, defaultState.effectiveDrawerIconSizeDp)
+
+        val syncedState = defaultState.copy(
+            homeIconSizeDp = 72,
+            dockIconSizeDp = 44,
+            drawerIconSizeDp = 48,
+            dockIconSizeSameAsHome = true,
+            drawerIconSizeSameAsHome = true
+        )
+        assertEquals(72, syncedState.effectiveDockIconSizeDp)
+        assertEquals(72, syncedState.effectiveDrawerIconSizeDp)
+    }
+
+    @Test
+    fun `searchableApps keeps hidden apps searchable while isolating quiet work profile`() {
+        val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
+        val quietState = baseState.copy(
+            installedApps = baseState.installedApps + workApp,
+            workProfileQuiet = true
+        )
+        assertFalse(quietState.visibleApps.any { it.packageName == hiddenBloat.packageName })
+        assertTrue(quietState.searchableApps.any { it.packageName == hiddenBloat.packageName })
+        assertFalse(quietState.searchableApps.any { it.packageName == workApp.packageName })
+
+        val activeWorkState = quietState.copy(workProfileQuiet = false)
+        assertTrue(activeWorkState.searchableApps.any { it.packageName == workApp.packageName })
+    }
+
+    @Test
+    fun `recentApps honors toggle order and excludes hidden or quiet work apps`() {
+        val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
+        val state = baseState.copy(
+            installedApps = baseState.installedApps + workApp,
+            recentAppPackages = listOf(hiddenBloat.packageName, newApp.packageName, workApp.packageName, bankApp.packageName),
+            showRecentApps = true,
+            workProfileQuiet = false
+        )
+        assertEquals(listOf(newApp, workApp, bankApp), state.recentApps)
+        assertEquals(emptyList<InstalledApp>(), state.copy(showRecentApps = false).recentApps)
+        assertEquals(listOf(newApp, bankApp), state.copy(workProfileQuiet = true).recentApps)
+    }
+
+    @Test
+    fun `resolvedHvGridEntries interleaves compact folders handles workFirst and keeps order distinct`() {
+        val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
+        val folder = DrawerFolderItem(id = "df_tools", name = "Tools", packages = listOf(bankApp.packageName))
+        val state = baseState.copy(
+            installedApps = listOf(bankApp, shopApp, newApp, workApp),
+            drawerFolders = listOf(folder),
+            hvDrawerOrder = listOf("app:${newApp.packageName}", "folder:df_tools", "app:${shopApp.packageName}"),
+            workProfileInHvAsFolder = true,
+            workFirstInHvMode = true
+        )
+        val entries = state.resolvedHvGridEntries(onlyWork = false)
+        assertTrue(entries.first() is HvSlotItem.Folder)
+        assertEquals("__work_profile_folder__", (entries.first() as HvSlotItem.Folder).folder.id)
+        assertEquals(
+            listOf(
+                "folder:__work_profile_folder__",
+                "app:${newApp.packageName}",
+                "folder:df_tools",
+                "app:${shopApp.packageName}"
+            ),
+            entries.map { it.token }
+        )
+
+        val workTabOnly = state.resolvedHvGridEntries(onlyWork = true)
+        assertEquals(listOf("app:${workApp.packageName}"), workTabOnly.map { it.token })
+    }
+
+    @Test
+    fun `custom category and tab ordering preserve user sequences and unknown apps`() {
+        val state = baseState.copy(
+            assignments = mapOf(
+                bankApp.packageName to "banking",
+                shopApp.packageName to "shopping",
+                newApp.packageName to "unknown"
+            ),
+            categories = DefaultCategories.initial + AppCategory("unknown", "Unknown"),
+            folderSortMode = FolderSortMode.CUSTOM,
+            categoryOrder = listOf("unknown", "shopping", "banking"),
+            tabCategoryOrder = listOf("shopping", "banking", "unknown")
+        )
+        assertEquals(
+            listOf("unknown", "shopping", "banking"),
+            state.orderedCategoriesForFoldersMode().map { it.id }
+        )
+        assertEquals(
+            listOf("shopping", "banking", "unknown"),
+            state.tabCategoryGroups().map { it.category.id }
+        )
     }
 }

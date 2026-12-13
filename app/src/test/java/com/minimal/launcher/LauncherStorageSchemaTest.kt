@@ -1,0 +1,105 @@
+package com.minimal.launcher
+
+import com.minimal.launcher.data.AppCategory
+import com.minimal.launcher.data.AppDrawerStyle
+import com.minimal.launcher.data.ComponentSurfaceConfig
+import com.minimal.launcher.data.DefaultCategories
+import com.minimal.launcher.data.DrawerFolderItem
+import com.minimal.launcher.data.FolderSortMode
+import com.minimal.launcher.data.HomeAppPosition
+import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.LauncherStateData
+import com.minimal.launcher.data.LauncherStorage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LauncherStorageSchemaTest {
+
+    @Test
+    fun `sanitizeState prunes empty folders clamps values and keeps H V order separate`() {
+        val raw = LauncherStateData(
+            setupCompleted = true,
+            categories = listOf(
+                AppCategory(id = "  \u0007 ", name = "Invalid"),
+                AppCategory(id = "work", name = "Work \u202EProfile")
+            ),
+            assignments = mapOf(
+                "com.valid.app" to "work",
+                "com.bad pkg" to "work"
+            ),
+            pinnedPackages = listOf("com.valid.app", "com.valid.app", "bad pkg"),
+            dockPackages = (1..30).map { "com.dock.app$it" },
+            hiddenPackages = setOf("com.minimal.launcher", "bad\u0007pkg"),
+            drawerTransparencyPercent = 150,
+            folderTransparencyPercent = -20,
+            dockIconSizeDp = 200,
+            homeIconSizeDp = 5,
+            drawerIconSizeDp = 60,
+            surfaceConfig = ComponentSurfaceConfig(transparencyPercent = 80, opaqueFilterPercent = 100),
+            homeFolders = listOf(
+                HomeFolderItem("empty_home", "Empty", 0, emptyList()),
+                HomeFolderItem("ok_home", "  Quick \t", -2, listOf("com.a", "com.a", "bad pkg"), xFraction = Float.NaN, yFraction = 3f)
+            ),
+            drawerFolders = listOf(
+                DrawerFolderItem("empty_df", "Empty", emptyList()),
+                DrawerFolderItem("ok_df", "Tools\u0007 ", listOf("com.tool.one", "bad pkg"))
+            ),
+            homeAppPositions = mapOf(
+                "com.valid.app" to HomeAppPosition(-2f, Float.POSITIVE_INFINITY)
+            ),
+            hvDrawerOrder = listOf("folder:ok_df", "folder:ok_df", "app:com.valid.app"),
+            categoryOrder = listOf("work", "other"),
+            tabCategoryOrder = listOf("other", "work"),
+            folderSortMode = FolderSortMode.CUSTOM,
+            drawerStyle = AppDrawerStyle.HORIZONTAL_GRID
+        )
+
+        val clean = LauncherStorage.sanitizeState(raw)
+
+        assertEquals(listOf(AppCategory(id = "work", name = "Work Profile")), clean.categories)
+        assertEquals(mapOf("com.valid.app" to "work"), clean.assignments)
+        assertEquals(listOf("com.valid.app"), clean.pinnedPackages)
+        assertEquals(24, clean.dockPackages.size)
+        assertEquals(setOf("com.minimal.launcher"), clean.hiddenPackages)
+        assertEquals(100, clean.drawerTransparencyPercent)
+        assertEquals(0, clean.folderTransparencyPercent)
+        assertEquals(80, clean.dockIconSizeDp)
+        assertEquals(20, clean.homeIconSizeDp)
+        assertEquals(60, clean.drawerIconSizeDp)
+        assertEquals(100, clean.surfaceConfig.opaqueFilterPercent)
+        assertEquals(0, clean.surfaceConfig.transparencyPercent)
+
+        assertEquals(1, clean.homeFolders.size)
+        assertEquals("Quick", clean.homeFolders[0].name)
+        assertEquals(0, clean.homeFolders[0].pageIndex)
+        assertEquals(listOf("com.a"), clean.homeFolders[0].packages)
+        assertEquals(0.5f, clean.homeFolders[0].xFraction, 0.0001f)
+        assertEquals(1f, clean.homeFolders[0].yFraction, 0.0001f)
+
+        assertEquals(1, clean.drawerFolders.size)
+        assertEquals("Tools", clean.drawerFolders[0].name)
+        assertEquals(listOf("com.tool.one"), clean.drawerFolders[0].packages)
+
+        assertEquals(listOf("folder:ok_df", "app:com.valid.app"), clean.hvDrawerOrder)
+        assertEquals(listOf("work", "other"), clean.categoryOrder)
+        assertEquals(listOf("other", "work"), clean.tabCategoryOrder)
+        assertEquals(FolderSortMode.CUSTOM, clean.folderSortMode)
+        assertEquals(AppDrawerStyle.HORIZONTAL_GRID, clean.drawerStyle)
+    }
+
+    @Test
+    fun `sanitizeState restores default categories if all categories are invalid`() {
+        val clean = LauncherStorage.sanitizeState(
+            LauncherStateData(
+                setupCompleted = false,
+                categories = emptyList(),
+                assignments = emptyMap(),
+                pinnedPackages = emptyList(),
+                hiddenPackages = emptySet()
+            )
+        )
+        assertTrue(clean.categories.isNotEmpty())
+        assertEquals(DefaultCategories.initial.size, clean.categories.size)
+    }
+}
