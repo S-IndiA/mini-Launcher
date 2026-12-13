@@ -120,7 +120,9 @@ import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeFolderStyle
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.media.NowPlayingState
 import com.minimal.launcher.ui.components.AppIconImage
+import com.minimal.launcher.ui.components.DockSearchMediaPill
 import com.minimal.launcher.ui.components.DragGhostPill
 import com.minimal.launcher.ui.components.FolderAddAppsButton
 import com.minimal.launcher.ui.components.FolderAddAppsDialog
@@ -306,7 +308,19 @@ fun HomeScreen(
     onAddPage: () -> Unit,
     onRemovePage: (Int) -> Unit,
     onDownloadUpdate: () -> Unit,
-    onGesture: (GestureAction) -> Unit
+    onGesture: (GestureAction) -> Unit,
+    nowPlayingState: NowPlayingState = NowPlayingState(),
+    onSearchPillClick: () -> Unit = onOpenDrawer,
+    onWebSearchClick: () -> Unit = {},
+    onNowPlayingClick: () -> Unit = {},
+    onNowPlayingPrev: () -> Unit = {},
+    onNowPlayingPlayPause: () -> Unit = {},
+    onNowPlayingNext: () -> Unit = {},
+    onNowPlayingDismiss: () -> Unit = {},
+    onDockRowBoundsChanged: (Rect) -> Unit = {},
+    suppressDockIconsForMorph: Boolean = false,
+    onDrawerPullProgress: (Float) -> Unit = {},
+    onDrawerPullEnd: (Boolean) -> Unit = {}
 ) {
     var showHomeMenuSheet by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
@@ -889,6 +903,7 @@ fun HomeScreen(
                     var totalDx = 0f
                     var totalDy = 0f
                     var swipeTriggered = false
+                    var pullingDrawer = false
                     var movedBeyondTap = false
                     var longPressHandled = false
 
@@ -947,6 +962,12 @@ fun HomeScreen(
                             }
                         }
                         if (!change.pressed) {
+                            if (pullingDrawer) {
+                                val shouldOpen = (-totalDy) > thresholdPx * 0.9f
+                                onDrawerPullEnd(shouldOpen)
+                                pullingDrawer = false
+                                break
+                            }
                             val elapsed = System.currentTimeMillis() - downTime
                             if (!longPressHandled && !movedBeyondTap && !swipeTriggered && !isDraggingHomeItem && activeHomeDrag == null && !change.isConsumed) {
                                 if (!claimedNow && !startedInWidget && !startedInDock && currentActiveWidgetResizeId != null && elapsed < 300L) {
@@ -1001,6 +1022,13 @@ fun HomeScreen(
                                 scope.launch {
                                     pagerState.animateScrollToPage(nextIndex)
                                 }
+                            } else if (uiState.swipeUpAction == GestureAction.OPEN_DRAWER &&
+                                (pullingDrawer || (totalDy < -tapSlopPx && abs(totalDy) > abs(totalDx) * 1.15f))
+                            ) {
+                                pullingDrawer = true
+                                val maxPullPx = (size.height * 0.42f).coerceAtLeast(180f)
+                                val progress = (-totalDy / maxPullPx).coerceIn(0f, 1f)
+                                onDrawerPullProgress(progress)
                             } else if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
                                 swipeTriggered = true
                                 if (totalDy < 0f) {
@@ -1150,34 +1178,6 @@ fun HomeScreen(
                             text = "Install",
                             style = MaterialTheme.typography.labelMedium,
                             color = AccentWhite
-                        )
-                    }
-                }
-            }
-
-            if (uiState.uncategorizedApps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    onClick = onOpenDrawer,
-                    shape = RoundedCornerShape(10.dp),
-                    color = SurfaceDark.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, HairlineBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${uiState.uncategorizedApps.size} new app${if (uiState.uncategorizedApps.size == 1) "" else "s"}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "Organize",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
                         )
                     }
                 }
@@ -1396,6 +1396,7 @@ fun HomeScreen(
                                 GridHomeFolderCell(
                                     folder = folder,
                                     apps = folderApps,
+                                    iconSize = homeIconSize,
                                     cellWidth = cellWidthDp,
                                     cellHeight = cellHeightDp,
                                     col = displayCol,
@@ -1403,6 +1404,7 @@ fun HomeScreen(
                                     cellWidthPx = cellWidthPx,
                                     cellHeightPx = cellHeightPx,
                                     minimalMode = uiState.minimalMode,
+                                    showLabels = uiState.showHomeLabels,
                                     isDropTargetHovered = hoveredHomeFolderId == folder.id,
                                     selectedPackages = selectedHomePackages,
                                     isSelectionMode = isHomeSelectionMode,
@@ -1480,6 +1482,7 @@ fun HomeScreen(
                                         cellWidthPx = cellWidthPx,
                                         cellHeightPx = cellHeightPx,
                                         minimalMode = uiState.minimalMode,
+                                        showLabels = uiState.showHomeLabels,
                                         cellPaddingDp = uiState.spacingConfig.home.cellSpacingDp.dp,
                                         iconLabelGapDp = uiState.spacingConfig.home.iconLabelGapDp.dp,
                                         isSelected = app.packageName in selectedHomePackages,
@@ -1568,7 +1571,7 @@ fun HomeScreen(
                 }
             }
 
-            // Bottom Dock (configurable row × column grid)
+            // Bottom Dock (configurable row × column grid + morphing Search / Now Playing pill)
             if (uiState.showDock) {
                 Spacer(modifier = Modifier.height(uiState.spacingConfig.home.dockTopMarginDp.dp))
                 val dockCols = uiState.dockGridCols.coerceIn(1, 8)
@@ -1576,6 +1579,9 @@ fun HomeScreen(
                 val maxDockApps = uiState.maxDockApps
                 val dockApps = uiState.dockApps
                 val dockShape = RoundedCornerShape(24.dp)
+                val dockHPadding = uiState.spacingConfig.home.dockHorizontalPaddingDp.dp
+                val dockVPadding = uiState.spacingConfig.home.dockVerticalPaddingDp.dp
+                val dockIconGap = uiState.spacingConfig.home.dockIconSpacingDp.dp
                 val canDropOnDock = effectiveHomeDrag != null &&
                     effectiveHomeDrag.folderItem == null &&
                     effectiveHomeDrag.widgetItem == null &&
@@ -1601,9 +1607,11 @@ fun HomeScreen(
                         .claimHomeTouch(touchTracker)
                         .onGloballyPositioned { coords ->
                             dockCoords = coords
-                            dockRootBounds = coords.boundsInRoot()
+                            val rootRect = coords.boundsInRoot()
+                            dockRootBounds = rootRect
+                            onDockRowBoundsChanged(rootRect)
                             dockDropBounds = homeInnerCoords?.localBoundingBoxOf(coords, clipBounds = false)
-                                ?: coords.boundsInRoot()
+                                ?: rootRect
                         }
                 ) {
                     if (dockApps.isEmpty() && !hoveringDockDrop) {
@@ -1614,7 +1622,7 @@ fun HomeScreen(
                                     dockContentCoords = coords
                                     dockContentBoundsInRoot = coords.boundsInRoot()
                                 }
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                                .padding(horizontal = dockHPadding, vertical = (dockVPadding + 4.dp)),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1626,17 +1634,18 @@ fun HomeScreen(
                         }
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val maxDockIconDp = ((maxWidth.value - 36f - (dockCols - 1) * 4f) / dockCols.toFloat())
-                                .coerceIn(20f, 64f)
-                            val clampedDockSize = uiState.dockIconSizeDp.toFloat().coerceIn(20f, maxDockIconDp).dp
+                            val totalGapDp = dockGapWidth(dockCols, dockIconGap.value)
+                            val maxDockIconDp = ((maxWidth.value - dockHPadding.value * 2f - totalGapDp) / dockCols.toFloat())
+                                .coerceIn(20f, 80f)
+                            val clampedDockSize = uiState.effectiveDockIconSizeDp.toFloat().coerceIn(20f, maxDockIconDp).dp
                             val activeDrag = effectiveHomeDrag
-                            val showDropPreview = hoveringDockDrop && hoveredDockSlotIndex != null && activeDrag != null
-                            val displayDockSlots: List<InstalledApp?> = if (showDropPreview) {
+                            val targetSlot = hoveredDockSlotIndex
+                            val displayDockSlots: List<InstalledApp?> = if (hoveringDockDrop && targetSlot != null) {
                                 val baseApps = dockApps.take(maxDockApps).toMutableList<InstalledApp?>()
-                                if (activeDrag!!.fromDock) {
+                                if (activeDrag.fromDock) {
                                     baseApps.removeAll { it != null && it.packageName in activeDrag.packagesToMove }
                                 }
-                                val insertAt = hoveredDockSlotIndex!!.coerceIn(0, baseApps.size)
+                                val insertAt = targetSlot.coerceIn(0, baseApps.size)
                                 baseApps.add(insertAt, null)
                                 baseApps
                             } else {
@@ -1646,17 +1655,18 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .alpha(if (suppressDockIconsForMorph) 0f else 1f)
                                     .onGloballyPositioned { coords ->
                                         dockContentCoords = coords
                                         dockContentBoundsInRoot = coords.boundsInRoot()
                                     }
-                                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                                    .padding(horizontal = dockHPadding, vertical = dockVPadding),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 visibleRows.forEachIndexed { rowIdx, rowApps ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(dockIconGap),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (dockRows == 1) {
@@ -1680,6 +1690,7 @@ fun HomeScreen(
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
                                                         minimalMode = uiState.minimalMode,
+                                                        showLabels = uiState.showDockLabels,
                                                         modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
                                                         onTap = { onLaunchApp(app) },
@@ -1732,6 +1743,7 @@ fun HomeScreen(
                                                         slotIndex = slotIdx,
                                                         isDragged = isDraggedDock,
                                                         minimalMode = uiState.minimalMode,
+                                                        showLabels = uiState.showDockLabels,
                                                         modifier = Modifier.weight(1f),
                                                         onBoundsChanged = { dockItemBounds[slotIdx] = it },
                                                         onTap = { onLaunchApp(app) },
@@ -1772,6 +1784,18 @@ fun HomeScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                DockSearchMediaPill(
+                    nowPlayingEnabled = uiState.nowPlayingEnabled,
+                    nowPlaying = nowPlayingState,
+                    onSearchClick = onSearchPillClick,
+                    onWebSearchClick = onWebSearchClick,
+                    onMediaClick = onNowPlayingClick,
+                    onPrevClick = onNowPlayingPrev,
+                    onPlayPauseClick = onNowPlayingPlayPause,
+                    onNextClick = onNowPlayingNext,
+                    onDismissMedia = onNowPlayingDismiss
+                )
                 Spacer(modifier = Modifier.height(uiState.spacingConfig.home.dockBottomMarginDp.dp))
             } else {
                 dockDropBounds = null
@@ -2899,6 +2923,7 @@ private fun GridHomeAppCell(
     cellWidthPx: Float,
     cellHeightPx: Float,
     minimalMode: Boolean = false,
+    showLabels: Boolean = true,
     cellPaddingDp: Dp = 4.dp,
     iconLabelGapDp: Dp = 4.dp,
     isSelected: Boolean,
@@ -3062,9 +3087,13 @@ private fun GridHomeAppCell(
                 }
             }
         } else {
-            val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - 28.dp).coerceAtLeast(20.dp)
+            val labelAllowance = if (showLabels) 28.dp else 10.dp
+            val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - labelAllowance).coerceAtLeast(20.dp)
             val displayIconSize = minOf(iconSize, maxFittingIcon)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 Box {
                     AppIconImage(
                         drawable = app.icon,
@@ -3076,15 +3105,17 @@ private fun GridHomeAppCell(
                         HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
                     }
                 }
-                Spacer(modifier = Modifier.height(iconLabelGapDp))
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.labelMedium.copy(shadow = labelShadow),
-                    color = Color(0xFFF4F4F5),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
+                if (showLabels) {
+                    Spacer(modifier = Modifier.height(iconLabelGapDp))
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.labelMedium.copy(shadow = labelShadow),
+                        color = Color(0xFFF4F4F5),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
@@ -3095,6 +3126,7 @@ private fun GridHomeAppCell(
 private fun GridHomeFolderCell(
     folder: HomeFolderItem,
     apps: List<InstalledApp>,
+    iconSize: Dp = 60.dp,
     cellWidth: Dp,
     cellHeight: Dp,
     col: Float,
@@ -3102,6 +3134,7 @@ private fun GridHomeFolderCell(
     cellWidthPx: Float,
     cellHeightPx: Float,
     minimalMode: Boolean = false,
+    showLabels: Boolean = true,
     isDropTargetHovered: Boolean,
     selectedPackages: Set<String>,
     isSelectionMode: Boolean,
@@ -3160,7 +3193,7 @@ private fun GridHomeFolderCell(
                 .fillMaxWidth()
                 .weight(1f)
         } else {
-            Modifier.size(54.dp)
+            Modifier.size(minOf(iconSize, (cellWidth - 8.dp).coerceAtLeast(24.dp)))
         }
         Surface(
             shape = RoundedCornerShape(if (isLargeFolder) 18.dp else 14.dp),
@@ -3310,31 +3343,33 @@ private fun GridHomeFolderCell(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = folder.name,
-            style = MaterialTheme.typography.labelMedium.copy(
-                shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    offset = Offset(0f, 1.5f),
-                    blurRadius = 4f
-                )
-            ),
-            color = if (isDropTargetHovered) AccentWhite else Color(0xFFF4F4F5),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = { currentOnOpenFolder() },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        currentOnLongClickFolder()
-                    }
-                )
-                .padding(horizontal = 2.dp, vertical = 2.dp)
-        )
+        if (showLabels) {
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = folder.name,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 4f
+                    )
+                ),
+                color = if (isDropTargetHovered) AccentWhite else Color(0xFFF4F4F5),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = { currentOnOpenFolder() },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnLongClickFolder()
+                        }
+                    )
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+        }
     }
 }
 
@@ -3629,6 +3664,7 @@ private fun DockAppTile(
     slotIndex: Int,
     isDragged: Boolean,
     minimalMode: Boolean = false,
+    showLabels: Boolean = false,
     modifier: Modifier = Modifier,
     onBoundsChanged: (Rect) -> Unit,
     onTap: () -> Unit,
@@ -3704,15 +3740,40 @@ private fun DockAppTile(
                 )
             }
         } else {
-            AppIconImage(
-                drawable = app.icon,
-                contentDescription = app.label,
-                size = iconSize,
-                cacheKey = app.packageName
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                AppIconImage(
+                    drawable = app.icon,
+                    contentDescription = app.label,
+                    size = iconSize,
+                    cacheKey = app.packageName
+                )
+                if (showLabels) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.72f),
+                                offset = Offset(0f, 1f),
+                                blurRadius = 3f
+                            )
+                        ),
+                        color = Color(0xFFF4F4F5),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }
+
+private fun dockGapWidth(cols: Int, gapDp: Float): Float =
+    (cols - 1).coerceAtLeast(0) * gapDp
 
 @Composable
 private fun HomeSelectionBadge(modifier: Modifier = Modifier) {

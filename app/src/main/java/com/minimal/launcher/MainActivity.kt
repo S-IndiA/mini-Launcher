@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
@@ -20,15 +21,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,22 +53,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.ChangelogCatalog
+import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.SpacingEditorTarget
+import com.minimal.launcher.media.NowPlayingController
 import com.minimal.launcher.ui.AppDrawerScreen
 import com.minimal.launcher.ui.DrawerToHomeDrag
 import com.minimal.launcher.ui.HomeScreen
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SetupScreen
+import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
@@ -67,7 +92,11 @@ import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
 import com.minimal.launcher.ui.theme.PureBlack
+import com.minimal.launcher.ui.theme.resolveComponentBorder
+import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import com.minimal.launcher.ui.theme.resolveIsDarkTheme
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class LauncherRoute {
     HOME,
@@ -79,6 +108,8 @@ class MainActivity : ComponentActivity() {
     private val viewModel: LauncherController by lazy {
         LauncherController.getInstance(application)
     }
+    private lateinit var nowPlayingController: NowPlayingController
+    private val pendingUninstallQueue = ArrayDeque<String>()
     private val homePressCounter = mutableIntStateOf(0)
     private lateinit var appWidgetManager: AppWidgetManager
     private lateinit var appWidgetHost: AppWidgetHost
@@ -87,16 +118,22 @@ class MainActivity : ComponentActivity() {
     private var pendingWidgetInfo: AppWidgetProviderInfo? = null
     private var pendingPlaceholderWidgetId: Int? = null
 
+    private val batchUninstallLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        dispatchNextUninstall()
+    }
+
     private val bindWidgetLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val id = pendingWidgetId
-        val info = pendingWidgetInfo
-        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            configureOrAttachWidget(id, info, pendingWidgetPage)
+        val resolvedInfo = pendingWidgetInfo ?: runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull()
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && resolvedInfo != null) {
+            configureOrAttachWidget(id, resolvedInfo, pendingWidgetPage)
         } else {
             if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                appWidgetHost.deleteAppWidgetId(id)
+                runCatching { appWidgetHost.deleteAppWidgetId(id) }
             }
             pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
             pendingWidgetInfo = null
@@ -107,11 +144,18 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val id = pendingWidgetId
-        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            val (colSpan, rowSpan) = inferWidgetGridSpan(pendingWidgetInfo)
-            viewModel.addHomeWidget(id, pendingWidgetPage, colSpan, rowSpan)
+        val resolvedInfo = pendingWidgetInfo ?: runCatching { appWidgetManager.getAppWidgetInfo(id) }.getOrNull()
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && resolvedInfo != null) {
+            val placeholderId = pendingPlaceholderWidgetId
+            if (placeholderId != null) {
+                viewModel.replaceWidgetPlaceholder(placeholderId, id)
+                pendingPlaceholderWidgetId = null
+            } else {
+                val (colSpan, rowSpan) = inferWidgetGridSpan(resolvedInfo)
+                viewModel.addHomeWidget(id, pendingWidgetPage, colSpan, rowSpan)
+            }
         } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            appWidgetHost.deleteAppWidgetId(id)
+            runCatching { appWidgetHost.deleteAppWidgetId(id) }
         }
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
         pendingWidgetInfo = null
@@ -146,6 +190,7 @@ class MainActivity : ComponentActivity() {
 
         appWidgetManager = AppWidgetManager.getInstance(this)
         appWidgetHost = AppWidgetHost(this, APPWIDGET_HOST_ID)
+        nowPlayingController = NowPlayingController(this)
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -161,10 +206,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
+            val nowPlayingState by nowPlayingController.state.collectAsState()
             val pendingWidgetPicker by viewModel.pendingWidgetPickerSignal.collectAsState()
             val pendingFactoryReset by viewModel.pendingFactoryResetSignal.collectAsState()
             val pendingSpacingEditor by viewModel.pendingSpacingEditorSignal.collectAsState()
             var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
+            val drawerAnimatable = remember { Animatable(0f) }
+            val drawerScope = rememberCoroutineScope()
             var activeSpacingEditor by remember { mutableStateOf<SpacingEditorTarget?>(null) }
             var activeHomePageIndex by remember { mutableIntStateOf(0) }
             var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
@@ -172,9 +220,39 @@ class MainActivity : ComponentActivity() {
             var handoffDropTrigger by remember { mutableIntStateOf(0) }
             var handoffCancelTrigger by remember { mutableIntStateOf(0) }
             var homeEditTrigger by remember { mutableIntStateOf(0) }
+            var dockRowBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+            var recentAppsBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+            var morphRootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+            var morphRootHeightPx by remember { mutableStateOf(0f) }
             val homePressCount by homePressCounter
+            val drawerProgress = LauncherInputValidator.clampFraction(drawerAnimatable.value)
             val isDarkTheme = resolveIsDarkTheme(uiState.themeMode)
-            val usesDarkSystemBars = isDarkTheme || (uiState.setupCompleted && currentRoute == LauncherRoute.HOME)
+            val usesDarkSystemBars = isDarkTheme || (uiState.setupCompleted && drawerProgress < 0.5f)
+
+            val openDrawerAnimated: () -> Unit = {
+                currentRoute = LauncherRoute.DRAWER
+                drawerScope.launch {
+                    drawerAnimatable.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+
+            val closeDrawerAnimated: () -> Unit = {
+                viewModel.updateSearchQuery("")
+                currentRoute = LauncherRoute.HOME
+                drawerScope.launch {
+                    drawerAnimatable.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+
+            LaunchedEffect(uiState.nowPlayingEnabled) {
+                nowPlayingController.setEnabled(uiState.nowPlayingEnabled)
+            }
 
             LaunchedEffect(usesDarkSystemBars) {
                 enableEdgeToEdge(
@@ -200,6 +278,7 @@ class MainActivity : ComponentActivity() {
                     if (pendingWidgetPicker && viewModel.consumeAddWidgetRequest()) {
                         val page = activeHomePageIndex.coerceIn(0, (uiState.homePageCount - 1).coerceAtLeast(0))
                         currentRoute = LauncherRoute.HOME
+                        drawerAnimatable.snapTo(0f)
                         widgetPickerTargetPage = page
                     }
                 }
@@ -215,6 +294,7 @@ class MainActivity : ComponentActivity() {
                         uiState.homeWidgets.forEach { appWidgetHost.deleteAppWidgetId(it.appWidgetId) }
                         viewModel.resetToFactoryDefaults()
                         currentRoute = LauncherRoute.HOME
+                        drawerAnimatable.snapTo(0f)
                     }
                 }
 
@@ -223,9 +303,15 @@ class MainActivity : ComponentActivity() {
                         val target = viewModel.consumeOpenLiveSpacingEditor()
                         if (target != null) {
                             viewModel.updateSearchQuery("")
-                            currentRoute = when (target) {
-                                SpacingEditorTarget.HOME_AND_DOCK -> LauncherRoute.HOME
-                                SpacingEditorTarget.APP_DRAWER -> LauncherRoute.DRAWER
+                            when (target) {
+                                SpacingEditorTarget.HOME, SpacingEditorTarget.DOCK -> {
+                                    currentRoute = LauncherRoute.HOME
+                                    drawerAnimatable.snapTo(0f)
+                                }
+                                SpacingEditorTarget.APP_DRAWER -> {
+                                    currentRoute = LauncherRoute.DRAWER
+                                    drawerAnimatable.snapTo(1f)
+                                }
                             }
                             activeSpacingEditor = target
                         }
@@ -242,8 +328,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(homePressCount) {
                     if (homePressCount > 0) {
-                        viewModel.updateSearchQuery("")
-                        currentRoute = LauncherRoute.HOME
+                        closeDrawerAnimated()
                     }
                 }
 
@@ -278,39 +363,51 @@ class MainActivity : ComponentActivity() {
                             onSelectWallpaper = viewModel::setWallpaperId,
                             onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
                             onOpenSystemWallpaperPicker = {
-                                startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                runCatching {
+                                    startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                }
                             },
                             onAddCategory = viewModel::addCategory,
                             onDeleteCategory = viewModel::deleteCategory,
                             onAutoCategorizeAll = viewModel::autoCategorizeRemaining,
                             onSetDefaultLauncher = {
-                                defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
+                                runCatching {
+                                    defaultLauncherPicker.launch(viewModel.createSetDefaultLauncherIntent())
+                                }
                             },
                             onFinishSetup = {
                                 viewModel.completeSetup()
                                 currentRoute = LauncherRoute.HOME
+                                drawerScope.launch { drawerAnimatable.snapTo(0f) }
                             }
                         )
                     }
 
                     else -> {
-                        BackHandler(enabled = activeSpacingEditor != null || currentRoute != LauncherRoute.HOME) {
+                        BackHandler(enabled = activeSpacingEditor != null || currentRoute != LauncherRoute.HOME || drawerProgress > 0.05f) {
                             if (activeSpacingEditor != null) {
                                 activeSpacingEditor = null
                             } else {
-                                currentRoute = when (currentRoute) {
-                                    LauncherRoute.DRAWER -> {
-                                        viewModel.updateSearchQuery("")
-                                        LauncherRoute.HOME
-                                    }
-                                    LauncherRoute.HOME -> LauncherRoute.HOME
-                                }
+                                closeDrawerAnimated()
                             }
                         }
+
+                        val morphActive = uiState.drawerTransitionStyle == DrawerTransitionStyle.MORPH_SLIDE &&
+                            uiState.showDock &&
+                            uiState.showRecentApps &&
+                            drawerProgress > 0.02f &&
+                            drawerProgress < 0.98f &&
+                            dockRowBoundsInRoot != Rect.Zero &&
+                            recentAppsBoundsInRoot != Rect.Zero &&
+                            (uiState.dockApps.isNotEmpty() || uiState.recentApps.isNotEmpty())
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onGloballyPositioned { coords ->
+                                    morphRootOriginInRoot = coords.positionInRoot()
+                                    morphRootHeightPx = coords.size.height.toFloat()
+                                }
                                 .pointerInput(Unit) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(
@@ -349,150 +446,307 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                         ) {
-                            when (currentRoute) {
-                                LauncherRoute.HOME -> HomeScreen(
-                                    uiState = uiState,
-                                    selfPackageName = packageName,
-                                    appWidgetHost = appWidgetHost,
-                                    externalDrag = handoffDrag,
-                                    externalDropTrigger = handoffDropTrigger,
-                                    externalCancelTrigger = handoffCancelTrigger,
-                                    editHomeTrigger = homeEditTrigger,
-                                    onExternalDragConsumed = { handoffDrag = null },
-                                    onOpenDrawer = { currentRoute = LauncherRoute.DRAWER },
-                                    onOpenSettings = openSettings,
-                                    onOpenHomeSettings = openHomeSettings,
-                                    onSelectWallpaper = viewModel::setWallpaperId,
-                                    onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
-                                    onOpenSystemWallpaperPicker = {
-                                        startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
-                                    },
-                                    onPageChanged = { activeHomePageIndex = it },
-                                    onLaunchApp = handleAppLaunch,
-                                    onUnpinApp = viewModel::togglePin,
-                                    onUnpinApps = viewModel::unpinApps,
-                                    onOpenAppInfo = viewModel::openAppInfo,
-                                    onUninstallApp = viewModel::requestUninstall,
-                                    onMoveHomeApp = viewModel::movePinnedApp,
-                                    onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
-                                    onMoveHomeAppsToPage = viewModel::moveHomeAppsToPage,
-                                    onMoveHomeAppsBatch = viewModel::moveHomeAppsBatch,
-                                    onSetHomeAppPosition = viewModel::setHomeAppPosition,
-                                    onCreateHomeFolder = viewModel::createHomeFolderWithApps,
-                                    onMoveAppsToHomeFolder = viewModel::moveAppsToHomeFolder,
-                                    onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
-                                    onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
-                                    onRenameHomeFolder = viewModel::renameHomeFolder,
-                                    onSetHomeFolderStyle = viewModel::setHomeFolderStyle,
-                                    onReorderHomeFolderApps = viewModel::reorderHomeFolderApps,
-                                    onDeleteHomeFolder = viewModel::deleteHomeFolder,
-                                    onToggleDockApp = viewModel::toggleDockApp,
-                                    onAddAppsToDock = viewModel::addAppsToDock,
-                                    onInsertAppsToDock = viewModel::insertAppsToDock,
-                                    onRemoveDockApp = viewModel::removeDockApp,
-                                    onMoveDockApp = viewModel::moveDockApp,
-                                    onToggleShowDock = viewModel::setShowDock,
-                                    onToggleMinimalMode = viewModel::setMinimalMode,
-                                    onCycleDrawerStyle = {
-                                        val entries = AppDrawerStyle.entries
-                                        val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
-                                        viewModel.setDrawerStyle(next)
-                                    },
-                                    onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
-                                    onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
-                                    onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
-                                    onBindWidgetPlaceholder = { placeholder ->
-                                        pendingPlaceholderWidgetId = placeholder.appWidgetId
-                                        widgetPickerTargetPage = placeholder.pageIndex
-                                    },
-                                    onRemoveWidget = { id ->
-                                        appWidgetHost.deleteAppWidgetId(id)
-                                        viewModel.removeHomeWidget(id)
-                                    },
-                                    onAddPage = viewModel::addHomePage,
-                                    onRemovePage = { page ->
-                                        val removedIds = viewModel.removeHomePage(page)
-                                        removedIds.forEach { appWidgetHost.deleteAppWidgetId(it) }
-                                    },
-                                    onDownloadUpdate = viewModel::downloadAndInstallUpdate,
-                                    onGesture = { action ->
-                                        when (action) {
-                                            GestureAction.OPEN_DRAWER -> currentRoute = LauncherRoute.DRAWER
-                                            GestureAction.OPEN_SEARCH -> {
-                                                viewModel.updateSearchQuery("")
-                                                currentRoute = LauncherRoute.DRAWER
+                            val containerHeightPx = morphRootHeightPx.coerceAtLeast(1f)
+                            val showHomeLayer = drawerProgress < 0.995f
+                            val showDrawerLayer = drawerProgress > 0.005f || currentRoute == LauncherRoute.DRAWER
+
+                            if (showHomeLayer) {
+                                val homeModifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        when (uiState.drawerTransitionStyle) {
+                                            DrawerTransitionStyle.SLIDE_UP -> {
+                                                translationY = -containerHeightPx * 0.14f * drawerProgress
+                                                alpha = (1f - drawerProgress * 0.45f).coerceIn(0f, 1f)
                                             }
-                                            GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
-                                            GestureAction.OPEN_SETTINGS -> openSettings()
-                                            GestureAction.EDIT_HOME -> homeEditTrigger += 1
-                                            GestureAction.TOGGLE_MINIMAL_MODE -> viewModel.setMinimalMode(!uiState.minimalMode)
-                                            GestureAction.LAUNCH_APP -> {
-                                                val targetPkg = uiState.gestureAppTargets.values.firstOrNull()
-                                                val targetApp = uiState.visibleApps.firstOrNull { it.packageName == targetPkg }
-                                                if (targetApp != null) handleAppLaunch(targetApp)
+                                            DrawerTransitionStyle.MORPH_SLIDE -> {
+                                                val scale = 1f - 0.04f * drawerProgress
+                                                scaleX = scale
+                                                scaleY = scale
+                                                alpha = (1f - drawerProgress * 0.55f).coerceIn(0f, 1f)
                                             }
-                                            GestureAction.NONE -> Unit
+                                            DrawerTransitionStyle.SCALE_ZOOM -> {
+                                                val scale = 1f - 0.08f * drawerProgress
+                                                scaleX = scale
+                                                scaleY = scale
+                                                alpha = (1f - drawerProgress * 0.85f).coerceIn(0f, 1f)
+                                            }
+                                            DrawerTransitionStyle.FADE_RISE -> {
+                                                alpha = (1f - drawerProgress).coerceIn(0f, 1f)
+                                            }
+                                            DrawerTransitionStyle.DEPTH_STACK -> {
+                                                val scale = 1f - 0.10f * drawerProgress
+                                                scaleX = scale
+                                                scaleY = scale
+                                                alpha = (1f - drawerProgress * 0.65f).coerceIn(0f, 1f)
+                                            }
                                         }
                                     }
-                                )
+                                Box(modifier = homeModifier) {
+                                    HomeScreen(
+                                        uiState = uiState,
+                                        selfPackageName = packageName,
+                                        appWidgetHost = appWidgetHost,
+                                        externalDrag = handoffDrag,
+                                        externalDropTrigger = handoffDropTrigger,
+                                        externalCancelTrigger = handoffCancelTrigger,
+                                        editHomeTrigger = homeEditTrigger,
+                                        onExternalDragConsumed = { handoffDrag = null },
+                                        onOpenDrawer = openDrawerAnimated,
+                                        onOpenSettings = openSettings,
+                                        onOpenHomeSettings = openHomeSettings,
+                                        onSelectWallpaper = viewModel::setWallpaperId,
+                                        onPickCustomWallpaperImage = { customWallpaperPicker.launch("image/*") },
+                                        onOpenSystemWallpaperPicker = {
+                                            runCatching {
+                                                startActivity(WallpaperStorage.createSystemWallpaperPickerIntent())
+                                            }
+                                        },
+                                        onPageChanged = { activeHomePageIndex = it },
+                                        onLaunchApp = handleAppLaunch,
+                                        onUnpinApp = viewModel::togglePin,
+                                        onUnpinApps = viewModel::unpinApps,
+                                        onOpenAppInfo = viewModel::openAppInfo,
+                                        onUninstallApp = viewModel::requestUninstall,
+                                        onMoveHomeApp = viewModel::movePinnedApp,
+                                        onMoveHomeAppToPage = viewModel::moveHomeAppToPage,
+                                        onMoveHomeAppsToPage = viewModel::moveHomeAppsToPage,
+                                        onMoveHomeAppsBatch = viewModel::moveHomeAppsBatch,
+                                        onSetHomeAppPosition = viewModel::setHomeAppPosition,
+                                        onCreateHomeFolder = viewModel::createHomeFolderWithApps,
+                                        onMoveAppsToHomeFolder = viewModel::moveAppsToHomeFolder,
+                                        onRemoveAppFromHomeFolder = viewModel::removeAppFromHomeFolder,
+                                        onMoveHomeFolderPosition = viewModel::moveHomeFolderPosition,
+                                        onRenameHomeFolder = viewModel::renameHomeFolder,
+                                        onSetHomeFolderStyle = viewModel::setHomeFolderStyle,
+                                        onReorderHomeFolderApps = viewModel::reorderHomeFolderApps,
+                                        onDeleteHomeFolder = viewModel::deleteHomeFolder,
+                                        onToggleDockApp = viewModel::toggleDockApp,
+                                        onAddAppsToDock = viewModel::addAppsToDock,
+                                        onInsertAppsToDock = viewModel::insertAppsToDock,
+                                        onRemoveDockApp = viewModel::removeDockApp,
+                                        onMoveDockApp = viewModel::moveDockApp,
+                                        onToggleShowDock = viewModel::setShowDock,
+                                        onToggleMinimalMode = viewModel::setMinimalMode,
+                                        onCycleDrawerStyle = {
+                                            val entries = AppDrawerStyle.entries
+                                            val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
+                                            viewModel.setDrawerStyle(next)
+                                        },
+                                        onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
+                                        onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
+                                        onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
+                                        onBindWidgetPlaceholder = { placeholder ->
+                                            pendingPlaceholderWidgetId = placeholder.appWidgetId
+                                            widgetPickerTargetPage = placeholder.pageIndex
+                                        },
+                                        onRemoveWidget = { id ->
+                                            runCatching { appWidgetHost.deleteAppWidgetId(id) }
+                                            viewModel.removeHomeWidget(id)
+                                        },
+                                        onAddPage = viewModel::addHomePage,
+                                        onRemovePage = { page ->
+                                            val removedIds = viewModel.removeHomePage(page)
+                                            removedIds.forEach { runCatching { appWidgetHost.deleteAppWidgetId(it) } }
+                                        },
+                                        onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+                                        onGesture = { action ->
+                                            when (action) {
+                                                GestureAction.OPEN_DRAWER -> openDrawerAnimated()
+                                                GestureAction.OPEN_SEARCH -> {
+                                                    viewModel.updateSearchQuery("")
+                                                    openDrawerAnimated()
+                                                }
+                                                GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
+                                                GestureAction.OPEN_SETTINGS -> openSettings()
+                                                GestureAction.EDIT_HOME -> homeEditTrigger += 1
+                                                GestureAction.TOGGLE_MINIMAL_MODE -> viewModel.setMinimalMode(!uiState.minimalMode)
+                                                GestureAction.LAUNCH_APP -> {
+                                                    val targetPkg = uiState.gestureAppTargets.values.firstOrNull()
+                                                    val targetApp = uiState.visibleApps.firstOrNull { it.packageName == targetPkg }
+                                                    if (targetApp != null) handleAppLaunch(targetApp)
+                                                }
+                                                GestureAction.NONE -> Unit
+                                            }
+                                        },
+                                        nowPlayingState = nowPlayingState,
+                                        onSearchPillClick = {
+                                            viewModel.updateSearchQuery("")
+                                            openDrawerAnimated()
+                                        },
+                                        onWebSearchClick = { openWebSearch() },
+                                        onNowPlayingClick = nowPlayingController::openSessionApp,
+                                        onNowPlayingPrev = nowPlayingController::skipToPrevious,
+                                        onNowPlayingPlayPause = nowPlayingController::togglePlayPause,
+                                        onNowPlayingNext = nowPlayingController::skipToNext,
+                                        onNowPlayingDismiss = nowPlayingController::dismissCurrentMedia,
+                                        onDockRowBoundsChanged = { bounds ->
+                                            if (drawerProgress < 0.05f && bounds != Rect.Zero) {
+                                                dockRowBoundsInRoot = bounds
+                                            }
+                                        },
+                                        suppressDockIconsForMorph = morphActive,
+                                        onDrawerPullProgress = { pullFraction ->
+                                            val clamped = LauncherInputValidator.clampFraction(pullFraction)
+                                            currentRoute = LauncherRoute.DRAWER
+                                            drawerScope.launch { drawerAnimatable.snapTo(clamped) }
+                                        },
+                                        onDrawerPullEnd = { shouldOpen ->
+                                            if (shouldOpen) openDrawerAnimated() else closeDrawerAnimated()
+                                        }
+                                    )
+                                }
+                            }
 
-                                LauncherRoute.DRAWER -> AppDrawerScreen(
-                                    uiState = uiState,
-                                    selfPackageName = packageName,
-                                    onBackHome = {
-                                        viewModel.updateSearchQuery("")
-                                        currentRoute = LauncherRoute.HOME
-                                    },
-                                    onOpenSettings = openSettings,
-                                    onSearchQueryChange = viewModel::updateSearchQuery,
-                                    onToggleCategory = viewModel::toggleCategoryExpanded,
-                                    onRenameCategory = viewModel::renameCategory,
-                                    onDeleteCategory = viewModel::deleteCategory,
-                                    onReorderCategoryApps = viewModel::reorderCategoryApps,
-                                    onReorderDrawerFolderApps = viewModel::reorderDrawerFolderApps,
-                                    onMoveAppsToFolder = viewModel::moveAppsToFolder,
-                                    onRemoveAppsFromFolder = viewModel::removeAppsFromFolder,
-                                    onCreateFolderWithApps = viewModel::createFolderWithApps,
-                                    onLaunchApp = handleAppLaunch,
-                                    onAssignCategory = viewModel::assignAppToCategory,
-                                    onTogglePin = viewModel::togglePin,
-                                    onPinAppsToHome = { pkgs -> viewModel.pinAppsToHome(pkgs, activeHomePageIndex) },
-                                    onAddAppsToDock = viewModel::addAppsToDock,
-                                    onRemoveDockApp = viewModel::removeDockApp,
-                                    onDragPinToHome = { pkg ->
-                                        viewModel.pinAppsToHome(setOf(pkg), activeHomePageIndex)
-                                        viewModel.updateSearchQuery("")
-                                        currentRoute = LauncherRoute.HOME
-                                    },
-                                    onDropPinToHome = { pkgs ->
-                                        viewModel.pinAppsToHome(pkgs, activeHomePageIndex)
-                                        viewModel.updateSearchQuery("")
-                                        currentRoute = LauncherRoute.HOME
-                                    },
-                                    onHandoffDragToHome = { leadApp, pkgs, ptr ->
-                                        viewModel.updateSearchQuery("")
-                                        handoffDrag = DrawerToHomeDrag(leadApp, pkgs, ptr)
-                                        currentRoute = LauncherRoute.HOME
-                                    },
-                                    onHideApp = viewModel::hideApp,
-                                    onOpenAppInfo = viewModel::openAppInfo,
-                                    onUninstallApp = viewModel::requestUninstall,
-                                    onCycleDrawerStyle = {
-                                        val entries = AppDrawerStyle.entries
-                                        val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
-                                        viewModel.setDrawerStyle(next)
-                                    },
-                                    onToggleMinimalMode = viewModel::setMinimalMode,
-                                    onCreateDrawerFolder = viewModel::createDrawerFolder,
-                                    onRenameDrawerFolder = viewModel::renameDrawerFolder,
-                                    onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
-                                    onAddAppsToDrawerFolder = viewModel::addAppsToDrawerFolder,
-                                    onRemoveAppFromDrawerFolder = viewModel::removeAppFromDrawerFolder,
-                                    onConfirmWorkAutoGroup = viewModel::confirmWorkAutoGroup,
-                                    onRevertWorkAutoGroup = viewModel::revertWorkAutoGroup,
-                                    onCloneApp = viewModel::cloneApp,
-                                    onRemoveClonedApp = viewModel::removeClonedApp
-                                )
+                            if (showDrawerLayer) {
+                                val drawerModifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        when (uiState.drawerTransitionStyle) {
+                                            DrawerTransitionStyle.SLIDE_UP -> {
+                                                translationY = containerHeightPx * (1f - drawerProgress)
+                                            }
+                                            DrawerTransitionStyle.MORPH_SLIDE -> {
+                                                translationY = containerHeightPx * 0.52f * (1f - drawerProgress)
+                                                alpha = (drawerProgress * 1.25f).coerceIn(0f, 1f)
+                                            }
+                                            DrawerTransitionStyle.SCALE_ZOOM -> {
+                                                val scale = 0.88f + 0.12f * drawerProgress
+                                                scaleX = scale
+                                                scaleY = scale
+                                                alpha = drawerProgress
+                                            }
+                                            DrawerTransitionStyle.FADE_RISE -> {
+                                                translationY = containerHeightPx * 0.12f * (1f - drawerProgress)
+                                                alpha = drawerProgress
+                                            }
+                                            DrawerTransitionStyle.DEPTH_STACK -> {
+                                                translationY = containerHeightPx * 0.36f * (1f - drawerProgress)
+                                                val scale = 0.94f + 0.06f * drawerProgress
+                                                scaleX = scale
+                                                scaleY = scale
+                                                alpha = drawerProgress
+                                            }
+                                        }
+                                    }
+                                Box(modifier = drawerModifier) {
+                                    AppDrawerScreen(
+                                        uiState = uiState,
+                                        selfPackageName = packageName,
+                                        onBackHome = closeDrawerAnimated,
+                                        onOpenSettings = openSettings,
+                                        onSearchQueryChange = viewModel::updateSearchQuery,
+                                        onToggleCategory = viewModel::toggleCategoryExpanded,
+                                        onRenameCategory = viewModel::renameCategory,
+                                        onDeleteCategory = viewModel::deleteCategory,
+                                        onReorderCategoryApps = viewModel::reorderCategoryApps,
+                                        onReorderDrawerFolderApps = viewModel::reorderDrawerFolderApps,
+                                        onMoveAppsToFolder = viewModel::moveAppsToFolder,
+                                        onRemoveAppsFromFolder = viewModel::removeAppsFromFolder,
+                                        onCreateFolderWithApps = viewModel::createFolderWithApps,
+                                        onLaunchApp = handleAppLaunch,
+                                        onAssignCategory = viewModel::assignAppToCategory,
+                                        onTogglePin = viewModel::togglePin,
+                                        onPinAppsToHome = { pkgs -> viewModel.pinAppsToHome(pkgs, activeHomePageIndex) },
+                                        onAddAppsToDock = viewModel::addAppsToDock,
+                                        onRemoveDockApp = viewModel::removeDockApp,
+                                        onDragPinToHome = { pkg ->
+                                            viewModel.pinAppsToHome(setOf(pkg), activeHomePageIndex)
+                                            closeDrawerAnimated()
+                                        },
+                                        onDropPinToHome = { pkgs ->
+                                            viewModel.pinAppsToHome(pkgs, activeHomePageIndex)
+                                            closeDrawerAnimated()
+                                        },
+                                        onHandoffDragToHome = { leadApp, pkgs, ptr ->
+                                            viewModel.updateSearchQuery("")
+                                            handoffDrag = DrawerToHomeDrag(leadApp, pkgs, ptr)
+                                            closeDrawerAnimated()
+                                        },
+                                        onHideApp = viewModel::hideApp,
+                                        onHideApps = viewModel::hideApps,
+                                        onUnhideApp = viewModel::unhideApp,
+                                        onOpenAppInfo = viewModel::openAppInfo,
+                                        onUninstallApp = viewModel::requestUninstall,
+                                        onBatchUninstall = { pkgs -> startBatchUninstall(pkgs) },
+                                        onCycleDrawerStyle = {
+                                            val entries = AppDrawerStyle.entries
+                                            val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
+                                            viewModel.setDrawerStyle(next)
+                                        },
+                                        onToggleMinimalMode = viewModel::setMinimalMode,
+                                        onCreateDrawerFolder = viewModel::createDrawerFolder,
+                                        onRenameDrawerFolder = viewModel::renameDrawerFolder,
+                                        onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
+                                        onAddAppsToDrawerFolder = viewModel::addAppsToDrawerFolder,
+                                        onRemoveAppFromDrawerFolder = viewModel::removeAppFromDrawerFolder,
+                                        onReorderHvItem = viewModel::reorderHvDrawerItem,
+                                        onReorderCategory = viewModel::reorderCategory,
+                                        onReorderTabCategory = viewModel::reorderTabCategory,
+                                        onAutoOrganizeUnknown = viewModel::autoOrganizeUnknownApps,
+                                        onConfirmWorkAutoGroup = viewModel::confirmWorkAutoGroup,
+                                        onRevertWorkAutoGroup = viewModel::revertWorkAutoGroup,
+                                        onRecentAppsBoundsChanged = { bounds ->
+                                            if (bounds != Rect.Zero) {
+                                                recentAppsBoundsInRoot = bounds
+                                            }
+                                        },
+                                        suppressRecentAppsForMorph = morphActive,
+                                        onDrawerClosePullProgress = { closeFraction ->
+                                            val clamped = LauncherInputValidator.clampFraction(1f - closeFraction)
+                                            drawerScope.launch { drawerAnimatable.snapTo(clamped) }
+                                        },
+                                        onDrawerClosePullEnd = { shouldClose ->
+                                            if (shouldClose) closeDrawerAnimated() else openDrawerAnimated()
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (morphActive) {
+                                val morphRect = lerp(dockRowBoundsInRoot, recentAppsBoundsInRoot, drawerProgress)
+                                val density = LocalDensity.current
+                                val morphWidthDp = with(density) { morphRect.width.coerceAtLeast(1f).toDp() }
+                                val morphHeightDp = with(density) { morphRect.height.coerceAtLeast(1f).toDp() }
+                                val relX = (morphRect.left - morphRootOriginInRoot.x).roundToInt()
+                                val relY = (morphRect.top - morphRootOriginInRoot.y).roundToInt()
+                                val dockIcons = uiState.dockApps
+                                val recentIcons = uiState.recentApps
+                                val morphIcons = if (drawerProgress < 0.5f) {
+                                    dockIcons.ifEmpty { recentIcons }
+                                } else {
+                                    recentIcons.ifEmpty { dockIcons }
+                                }.take(6)
+                                val dockIconSizeDp = uiState.effectiveDockIconSizeDp.toFloat()
+                                val recentIconSizeDp = uiState.effectiveDrawerIconSizeDp.coerceAtMost(54).toFloat()
+                                val lerpedIconDp = (dockIconSizeDp + (recentIconSizeDp - dockIconSizeDp) * drawerProgress).dp
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = resolveComponentContainerColor(),
+                                    border = resolveComponentBorder(),
+                                    modifier = Modifier
+                                        .offset { IntOffset(relX, relY) }
+                                        .width(morphWidthDp)
+                                        .height(morphHeightDp)
+                                        .alpha((1f - kotlin.math.abs(drawerProgress - 0.5f) * 0.25f).coerceIn(0.7f, 1f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        morphIcons.forEach { app ->
+                                            AppIconImage(
+                                                drawable = app.icon,
+                                                contentDescription = app.label,
+                                                size = lerpedIconDp.coerceAtMost(morphHeightDp - 12.dp).coerceAtLeast(24.dp),
+                                                cacheKey = app.packageName
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -584,21 +838,90 @@ class MainActivity : ComponentActivity() {
         startAddWidgetFlow(clockInfo, pageIndex = 0)
     }
 
+    private fun openWebSearch() {
+        val searchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(searchIntent)
+        } catch (_: Exception) {
+            runCatching {
+                startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun startBatchUninstall(packages: Set<String>) {
+        val sanitized = packages
+            .map { it.substringBefore("#work_") }
+            .filter { pkg ->
+                pkg.isNotBlank() &&
+                    pkg != packageName &&
+                    LauncherInputValidator.isSafePackageIdentifier(pkg)
+            }
+            .distinct()
+        if (sanitized.isEmpty()) return
+        val wasIdle = pendingUninstallQueue.isEmpty()
+        sanitized.forEach { pkg ->
+            if (pkg !in pendingUninstallQueue) {
+                pendingUninstallQueue.addLast(pkg)
+            }
+        }
+        if (wasIdle) {
+            dispatchNextUninstall()
+        }
+    }
+
+    private fun dispatchNextUninstall() {
+        while (pendingUninstallQueue.isNotEmpty()) {
+            val nextPkg = pendingUninstallQueue.removeFirst()
+            try {
+                batchUninstallLauncher.launch(viewModel.createUninstallIntent(nextPkg))
+                return
+            } catch (_: Exception) {
+            }
+        }
+        viewModel.refreshApps()
+    }
+
     private fun startAddWidgetFlow(info: AppWidgetProviderInfo, pageIndex: Int) {
-        val widgetId = appWidgetHost.allocateAppWidgetId()
+        val provider = info.provider ?: return
+        val widgetId = try {
+            appWidgetHost.allocateAppWidgetId()
+        } catch (_: Exception) {
+            return
+        }
         pendingWidgetId = widgetId
-        pendingWidgetPage = pageIndex
+        pendingWidgetPage = pageIndex.coerceAtLeast(0)
         pendingWidgetInfo = info
 
-        val bound = appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, info.provider)
+        val bound = try {
+            appWidgetManager.bindAppWidgetIdIfAllowed(widgetId, provider)
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
         if (bound) {
-            configureOrAttachWidget(widgetId, info, pageIndex)
+            configureOrAttachWidget(widgetId, info, pendingWidgetPage)
         } else {
             val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
             }
-            bindWidgetLauncher.launch(bindIntent)
+            try {
+                bindWidgetLauncher.launch(bindIntent)
+            } catch (_: Exception) {
+                runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+                pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                pendingWidgetInfo = null
+            }
         }
     }
 
@@ -618,12 +941,19 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
         }
+        val verifiedInfo = info ?: runCatching { appWidgetManager.getAppWidgetInfo(widgetId) }.getOrNull()
+        if (verifiedInfo == null) {
+            runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingWidgetInfo = null
+            return
+        }
         val placeholderId = pendingPlaceholderWidgetId
         if (placeholderId != null) {
             viewModel.replaceWidgetPlaceholder(placeholderId, widgetId)
             pendingPlaceholderWidgetId = null
         } else {
-            val (colSpan, rowSpan) = inferWidgetGridSpan(info)
+            val (colSpan, rowSpan) = inferWidgetGridSpan(verifiedInfo)
             viewModel.addHomeWidget(widgetId, pageIndex, colSpan, rowSpan)
         }
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -672,6 +1002,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshApps()
+        nowPlayingController.refreshSessions()
     }
 
     @SuppressLint("WrongConstant", "PrivateApi")
@@ -687,6 +1018,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        nowPlayingController.release()
         try {
             unregisterReceiver(packageReceiver)
         } catch (_: IllegalArgumentException) {
