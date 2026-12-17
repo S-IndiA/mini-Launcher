@@ -10,6 +10,10 @@ object LauncherInputValidator {
     const val MAX_CONTAINER_NAME_LENGTH = 32
     const val MIN_ICON_SIZE_DP = 20
     const val MAX_ICON_SIZE_DP = 80
+    const val MIN_GRID_LABEL_SP = 10
+    const val MAX_GRID_LABEL_SP = 18
+    const val MIN_MINIMAL_LABEL_SP = 12
+    const val MAX_MINIMAL_LABEL_SP = 28
     const val MAX_MINIMAL_PINNED_APPS = 8
 
     private val bidiOrControlRegex = Regex("[\\p{Cc}\\p{Cf}]")
@@ -26,6 +30,15 @@ object LauncherInputValidator {
 
     fun clampIconSizeDp(value: Int): Int = value.coerceIn(MIN_ICON_SIZE_DP, MAX_ICON_SIZE_DP)
 
+    fun clampGridLabelSizeSp(value: Int): Int = value.coerceIn(MIN_GRID_LABEL_SP, MAX_GRID_LABEL_SP)
+
+    fun clampMinimalLabelSizeSp(value: Int): Int = value.coerceIn(MIN_MINIMAL_LABEL_SP, MAX_MINIMAL_LABEL_SP)
+
+    fun clampLabelStyle(style: SectionLabelStyle): SectionLabelStyle = style.copy(
+        labelSizeSp = clampGridLabelSizeSp(style.labelSizeSp),
+        customColorArgb = sanitizeOpaqueColorArgb(style.customColorArgb, 0xFFFFFFFFL)
+    )
+
     fun clampFraction(value: Float): Float =
         if (value.isNaN() || value.isInfinite()) 0.5f else value.coerceIn(0f, 1f)
 
@@ -41,10 +54,7 @@ object LauncherInputValidator {
     fun clampHomeSpacing(config: HomeSpacingConfig): HomeSpacingConfig = config.copy(
         horizontalMarginDp = config.horizontalMarginDp.coerceIn(0, 48),
         verticalMarginDp = config.verticalMarginDp.coerceIn(0, 48),
-        cellSpacingDp = config.cellSpacingDp.coerceIn(0, 24),
-        dockTopMarginDp = config.dockTopMarginDp.coerceIn(0, 36),
         dockBottomMarginDp = config.dockBottomMarginDp.coerceIn(0, 48),
-        iconLabelGapDp = config.iconLabelGapDp.coerceIn(0, 16),
         dockHorizontalPaddingDp = config.dockHorizontalPaddingDp.coerceIn(4, 36),
         dockVerticalPaddingDp = config.dockVerticalPaddingDp.coerceIn(4, 24),
         dockIconSpacingDp = config.dockIconSpacingDp.coerceIn(0, 20)
@@ -59,10 +69,7 @@ object LauncherInputValidator {
     fun clampDrawerSpacing(config: DrawerSpacingConfig): DrawerSpacingConfig = config.copy(
         horizontalMarginDp = config.horizontalMarginDp.coerceIn(0, 48),
         verticalMarginDp = config.verticalMarginDp.coerceIn(0, 48),
-        itemRowSpacingDp = config.itemRowSpacingDp.coerceIn(0, 28),
-        itemColSpacingDp = config.itemColSpacingDp.coerceIn(0, 24),
-        topBarClearanceDp = config.topBarClearanceDp.coerceIn(0, 36),
-        cellPaddingDp = config.cellPaddingDp.coerceIn(0, 16)
+        topBarClearanceDp = config.topBarClearanceDp.coerceIn(0, 36)
     )
 
     fun clampSpacingConfig(config: LauncherSpacingConfig): LauncherSpacingConfig = LauncherSpacingConfig(
