@@ -14,6 +14,7 @@ import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.LauncherFontStyle
+import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.MinimalTextColorMode
@@ -124,7 +125,7 @@ class LauncherStorageSchemaTest {
             homePageCount = 3,
             mainHomePageIndex = 99,
             homeMode = HomeMode.MINIMAL_TEXT,
-            minimalPinnedPackages = (1..12).map { "com.min.app$it" } + "com.min.app1" + "bad pkg",
+            minimalPinnedPackages = (1..35).map { "com.min.app$it" } + "com.min.app1" + "bad pkg",
             minimalCustomTextColor = 0x104488CCL,
             drawerBackgroundFilter = DrawerBackgroundFilter.FROSTED_GLASS,
             drawerFilterIntensityPercent = 180,
@@ -137,7 +138,7 @@ class LauncherStorageSchemaTest {
 
         assertEquals(HomeMode.MINIMAL_TEXT, clean.homeMode)
         assertEquals(2, clean.mainHomePageIndex)
-        assertEquals(8, clean.minimalPinnedPackages.size)
+        assertEquals(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS, clean.minimalPinnedPackages.size)
         assertEquals("com.min.app1", clean.minimalPinnedPackages.first())
         assertEquals(0xFF4488CCL, clean.minimalCustomTextColor)
         assertEquals(DrawerBackgroundFilter.FROSTED_GLASS, clean.drawerBackgroundFilter)

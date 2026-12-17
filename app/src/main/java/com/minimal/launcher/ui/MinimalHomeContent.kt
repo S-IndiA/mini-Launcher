@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
+import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.MinimalHorizontalAlign
 import com.minimal.launcher.data.SectionLabelStyle
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -175,8 +176,9 @@ fun MinimalHomeContent(
         now.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
     }
     val favoriteApps = remember(uiState.minimalPinnedApps) {
-        uiState.minimalPinnedApps.take(8)
+        uiState.minimalPinnedApps.take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
     }
+    val favoritesScrollState = rememberScrollState()
 
     Box(
         modifier = Modifier
@@ -264,10 +266,15 @@ fun MinimalHomeContent(
                             }
 
                             val delta = change.positionChange()
-                            totalDx += delta.x
-                            totalDy += delta.y
-                            if (hypot(totalDx, totalDy) > tapSlopPx) {
-                                moved = true
+                            if (change.isConsumed) {
+                                totalDx = 0f
+                                totalDy = 0f
+                            } else {
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                if (hypot(totalDx, totalDy) > tapSlopPx) {
+                                    moved = true
+                                }
                             }
 
                             if (!longPressTriggered && !swipeTriggered && !change.isConsumed && !isMinimalEditMode) {
@@ -381,13 +388,8 @@ fun MinimalHomeContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (!uiState.minimalAlignFromBottom) {
-                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .weight(1f, fill = false)
+                    .verticalScroll(favoritesScrollState),
                 horizontalAlignment = colAlignment,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {

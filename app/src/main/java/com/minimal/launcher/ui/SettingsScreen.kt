@@ -1103,6 +1103,18 @@ fun SettingsScreen(
                                 item { SectionHeader("CATEGORIES MODE SETTINGS") }
                                 item {
                                     SettingToggleCard(
+                                        title = "Hide app labels",
+                                        subtitle = "Keep category and app icons visible while hiding labels",
+                                        checked = !uiState.categoriesLabelStyle.showLabels,
+                                        onCheckedChange = { hide ->
+                                            onUpdateDrawerLabelStyle(AppDrawerStyle.FOLDERS) {
+                                                it.copy(showLabels = !hide)
+                                            }
+                                        }
+                                    )
+                                }
+                                item {
+                                    SettingToggleCard(
                                         title = "Align Drawer from Bottom",
                                         subtitle = "Anchor categories and search row toward the bottom (ON by default)",
                                         checked = uiState.categoriesAlignBottom,
@@ -2437,7 +2449,7 @@ fun SettingsScreen(
                         if (pinnedApps.isEmpty()) {
                             item {
                                 Text(
-                                    text = "No apps pinned yet. Select up to 8 apps below.",
+                                    text = "No apps pinned yet. Select up to ${LauncherInputValidator.MAX_MINIMAL_PINNED_APPS} favorite apps below.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextMuted,
                                     modifier = Modifier.padding(vertical = 4.dp)
@@ -2563,6 +2575,18 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item { SectionHeader("ACTIONS") }
+                        item {
+                            SettingToggleCard(
+                                title = "Hide app labels",
+                                subtitle = "Keep category and app icons visible while hiding labels",
+                                checked = !uiState.categoriesLabelStyle.showLabels,
+                                onCheckedChange = { hide ->
+                                    onUpdateDrawerLabelStyle(AppDrawerStyle.FOLDERS) {
+                                        it.copy(showLabels = !hide)
+                                    }
+                                }
+                            )
+                        }
                         item {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -3985,7 +4009,7 @@ private fun LabelSettingsCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = "Show app labels", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Hide to collapse text bounds and center icons",
+                            text = "Hide to collapse label text while keeping app icons visible",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )

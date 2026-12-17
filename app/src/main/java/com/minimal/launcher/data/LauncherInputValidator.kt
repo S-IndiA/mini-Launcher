@@ -14,7 +14,7 @@ object LauncherInputValidator {
     const val MAX_GRID_LABEL_SP = 18
     const val MIN_MINIMAL_LABEL_SP = 12
     const val MAX_MINIMAL_LABEL_SP = 28
-    const val MAX_MINIMAL_PINNED_APPS = 8
+    const val MAX_MINIMAL_PINNED_APPS = 30
 
     private val bidiOrControlRegex = Regex("[\\p{Cc}\\p{Cf}]")
     private val whitespaceRegex = Regex("\\s+")

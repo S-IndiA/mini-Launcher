@@ -2,6 +2,11 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.47-beta] - 2026-12-18
+- Removed the uncategorized "Organize" banner/button and prompt dialog from the App Drawer.
+- Fixed an unbounded-column icon collapse bug across Categories, Folders, Grids, Recent Apps, and Dock cells so app icons remain always visible when app labels are enabled, and added synced **Hide app labels** switches in **Categories Mode Settings** and **Categories & Apps**.
+- Raised the **Minimal Text** Home Screen pinned favorite apps cap from 8 to 30 and enabled clean vertical scrolling across both top-anchored and bottom-anchored layouts.
+
 ## [v0.0.46-beta] - 2026-12-17
 - Fixed invisible/clipped icon labels via a universal **Wallpaper Label Contrast Engine** (`WallpaperColors` luminance sampling with crisp `#FFFFFFFF` + drop-shadow fallback on null/ambiguous wallpapers, live `OnColorsChangedListener`, and `Modifier.weight(1f)` flex icon containers) plus dedicated **Label Settings** (`Show App Labels`, `Label Size`, `Auto`/`Custom` Color) inside every Home Screen and App Drawer layout sub-menu.
 - Added universal **Edit Mode** viewport zoom-out across Home (`Standard Grid` & `Minimal Text`) and all 4 App Drawer layouts, long-press-to-edit on Home icons/folders/widgets with swallowed pointer release (`ACTION_UP` / `ACTION_CANCEL` shield), and strict Edit Mode launch locks across apps, folders, and widget hosts.

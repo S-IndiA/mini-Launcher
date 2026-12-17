@@ -742,7 +742,6 @@ class MainActivity : ComponentActivity() {
                                         onReorderHvItem = viewModel::reorderHvDrawerItem,
                                         onReorderCategory = viewModel::reorderCategory,
                                         onReorderTabCategory = viewModel::reorderTabCategory,
-                                        onAutoOrganizeUnknown = viewModel::autoOrganizeUnknownApps,
                                         onConfirmWorkAutoGroup = viewModel::confirmWorkAutoGroup,
                                         onRevertWorkAutoGroup = viewModel::revertWorkAutoGroup,
                                         onRecentAppsBoundsChanged = { bounds ->

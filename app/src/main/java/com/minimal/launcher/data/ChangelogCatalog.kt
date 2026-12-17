@@ -13,6 +13,15 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 47,
+            versionName = "0.0.47-beta",
+            highlights = listOf(
+                "Removed the Unknown apps Organize banner and dialog from the App Drawer.",
+                "Fixed Category and grid/folder app icon visibility when labels are enabled so icons always stay rendered above labels, and added synced Hide App Labels toggles inside Category Settings and Categories & Apps.",
+                "Raised Minimal Text Home Screen favorite apps limit from 8 to 30 with smooth vertical scrolling across both top and bottom anchor modes."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 46,
             versionName = "0.0.46-beta",
             highlights = listOf(

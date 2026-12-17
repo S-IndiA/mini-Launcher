@@ -3142,7 +3142,7 @@ private fun GridHomeAppCell(
         contentAlignment = Alignment.Center
     ) {
         val labelSpec = LocalAdaptiveLabelSpec.current
-        val labelAllowance = if (showLabels) 28.dp else 10.dp
+        val labelAllowance = if (showLabels) (labelSpec.fontSizeSp + 16).dp else 10.dp
         val maxFittingIcon = minOf(cellWidth - 10.dp, cellHeight - labelAllowance).coerceAtLeast(20.dp)
         val displayIconSize = minOf(iconSize, maxFittingIcon)
         Column(
@@ -3150,7 +3150,7 @@ private fun GridHomeAppCell(
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+                modifier = Modifier.size(displayIconSize),
                 contentAlignment = Alignment.Center
             ) {
                 AppIconImage(
@@ -3655,11 +3655,7 @@ private fun OpenedHomeFolderOverlay(
                                         val folderLabelSpec = LocalAdaptiveLabelSpec.current
                                         val folderLabelColor = if (isDarkTheme) Color(0xFFF4F4F5) else Color(0xFF111111)
                                         Box(
-                                            modifier = if (showLabels) {
-                                                Modifier.weight(1f, fill = false)
-                                            } else {
-                                                Modifier
-                                            },
+                                            modifier = Modifier.size(overlayIconSize),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             AppIconImage(
@@ -3765,7 +3761,7 @@ private fun DockAppTile(
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+                modifier = Modifier.size(iconSize),
                 contentAlignment = Alignment.Center
             ) {
                 AppIconImage(

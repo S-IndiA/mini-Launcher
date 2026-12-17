@@ -134,5 +134,6 @@ class LauncherInputValidatorTest {
         )
         assertEquals(LauncherInputValidator.MIN_GRID_LABEL_SP, clamped.labelSizeSp)
         assertEquals(0xFF123456L, clamped.customColorArgb)
+        assertEquals(30, LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
     }
 }
