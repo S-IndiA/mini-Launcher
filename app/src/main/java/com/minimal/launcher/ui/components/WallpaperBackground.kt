@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.DrawerBackgroundSource
+import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import java.io.File
 import java.io.FileOutputStream
@@ -177,6 +179,129 @@ fun WallpaperBackground(
                     .fillMaxSize()
                     .background(Color(0xFF000000))
             )
+        }
+    }
+}
+
+object DrawerBackgroundStorage {
+    private const val FILE_NAME = "custom_drawer_background.jpg"
+
+    fun customDrawerFile(context: Context): File = File(context.filesDir, FILE_NAME)
+
+    fun hasCustomImage(context: Context): Boolean = customDrawerFile(context).exists()
+
+    fun saveFromUri(context: Context, uri: Uri): Boolean {
+        return try {
+            val target = customDrawerFile(context)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return false
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun loadCustomBitmap(context: Context): ImageBitmap? {
+        val file = customDrawerFile(context)
+        if (!file.exists()) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            val sampleSize = if (maxDim > 2160) (maxDim / 1440).coerceAtLeast(1) else 1
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+@Composable
+fun DrawerBackgroundLayer(
+    source: DrawerBackgroundSource,
+    solidColorArgb: Long,
+    drawerImageRevision: Int,
+    fallbackWallpaper: LauncherWallpaper,
+    fallbackWallpaperRevision: Int,
+    monochromeIntensity: Float = 0f,
+    blurRadiusDp: Float = 0f,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isDark = LocalLauncherIsDark.current
+    val clampedMono = monochromeIntensity.coerceIn(0f, 1f)
+    val clampedBlur = blurRadiusDp.coerceIn(0f, 36f)
+    val imageColorFilter = remember(clampedMono) {
+        if (clampedMono > 0f) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - clampedMono) })
+        } else {
+            null
+        }
+    }
+
+    when (source) {
+        DrawerBackgroundSource.SYSTEM_WALLPAPER -> {
+            WallpaperBackground(
+                wallpaper = fallbackWallpaper,
+                revision = fallbackWallpaperRevision,
+                rawWallpaper = true,
+                monochromeIntensity = clampedMono,
+                blurRadiusDp = clampedBlur,
+                modifier = modifier
+            )
+        }
+
+        DrawerBackgroundSource.SOLID_COLOR -> {
+            val solidColor = Color(LauncherInputValidator.sanitizeOpaqueColorArgb(solidColorArgb, 0xFF0E0E10L))
+            val effectiveColor = if (clampedMono > 0f) {
+                val r = solidColor.red
+                val g = solidColor.green
+                val b = solidColor.blue
+                val gray = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
+                androidx.compose.ui.graphics.lerp(solidColor, Color(gray, gray, gray, 1f), clampedMono)
+            } else {
+                solidColor
+            }
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(effectiveColor)
+            )
+        }
+
+        DrawerBackgroundSource.CUSTOM_IMAGE -> {
+            val bitmap = remember(drawerImageRevision) {
+                DrawerBackgroundStorage.loadCustomBitmap(context)
+            }
+            if (bitmap != null) {
+                val blurMod = if (clampedBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier.blur(clampedBlur.dp, BlurredEdgeTreatment.Rectangle)
+                } else {
+                    Modifier
+                }
+                Box(modifier = modifier.fillMaxSize()) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "App Drawer Background",
+                        contentScale = ContentScale.Crop,
+                        colorFilter = imageColorFilter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(blurMod)
+                    )
+                }
+            } else {
+                val baseColor = if (isDark) Color(0xFF0E0E10) else Color(0xFFF5F5F7)
+                Box(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .background(baseColor)
+                )
+            }
         }
     }
 }

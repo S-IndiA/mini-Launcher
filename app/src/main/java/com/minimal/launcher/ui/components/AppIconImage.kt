@@ -91,9 +91,18 @@ private data class CachedAdaptiveBitmap(
     val isMonochromeLayer: Boolean
 )
 
+fun clearAppIconCache() {
+    AppIconCache.clearAll()
+}
+
 private object AppIconCache {
     private val fullCache = LruCache<String, CachedAdaptiveBitmap>(180)
     private val glyphCache = LruCache<String, CachedAdaptiveBitmap>(180)
+
+    fun clearAll() {
+        fullCache.evictAll()
+        glyphCache.evictAll()
+    }
 
     fun getOrCreateFull(
         key: String,

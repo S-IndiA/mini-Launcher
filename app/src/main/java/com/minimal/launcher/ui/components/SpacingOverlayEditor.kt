@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.DrawerSpacingConfig
 import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.HomeSpacingConfig
@@ -74,6 +75,7 @@ import kotlin.math.roundToInt
 fun SpacingOverlayEditor(
     target: SpacingEditorTarget,
     spacingConfig: LauncherSpacingConfig,
+    drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
     homeGridCols: Int = 4,
     homeGridRows: Int = 5,
     drawerGridCols: Int = 4,
@@ -115,7 +117,6 @@ fun SpacingOverlayEditor(
             spacingConfig.home.verticalMarginDp
         }).dp.toPx()
     }
-    val guideDockTopPx = with(density) { spacingConfig.home.dockTopMarginDp.dp.toPx() }
     val guideDockBottomPx = with(density) { spacingConfig.home.dockBottomMarginDp.dp.toPx() }
     val guideColor = AccentWhite.copy(alpha = 0.45f)
     val dockGuideColor = AccentWhite.copy(alpha = 0.72f)
@@ -141,11 +142,11 @@ fun SpacingOverlayEditor(
             )
 
             if (target == SpacingEditorTarget.DOCK) {
-                val guideY = (size.height - vPx - guideDockBottomPx - 120f).coerceIn(vPx, size.height)
+                val guideY = (size.height - vPx - guideDockBottomPx - 96f).coerceIn(vPx, size.height)
                 drawLine(
                     color = dockGuideColor,
-                    start = Offset(hPx, guideY - guideDockTopPx),
-                    end = Offset(size.width - hPx, guideY - guideDockTopPx),
+                    start = Offset(hPx, guideY),
+                    end = Offset(size.width - hPx, guideY),
                     strokeWidth = 3f,
                     pathEffect = dashEffect
                 )
@@ -289,27 +290,9 @@ fun SpacingOverlayEditor(
                                 range = 0..48,
                                 onChange = { v -> onUpdateHomeSpacing { it.copy(verticalMarginDp = v) } }
                             )
-                            LiveSpacingSlider(
-                                label = "Grid cell gap",
-                                value = spacingConfig.home.cellSpacingDp,
-                                range = 0..24,
-                                onChange = { v -> onUpdateHomeSpacing { it.copy(cellSpacingDp = v) } }
-                            )
-                            LiveSpacingSlider(
-                                label = "Icon-to-label gap",
-                                value = spacingConfig.home.iconLabelGapDp,
-                                range = 0..16,
-                                onChange = { v -> onUpdateHomeSpacing { it.copy(iconLabelGapDp = v) } }
-                            )
                         }
 
                         target == SpacingEditorTarget.DOCK -> {
-                            LiveSpacingSlider(
-                                label = "Dock top margin",
-                                value = spacingConfig.home.dockTopMarginDp,
-                                range = 0..36,
-                                onChange = { v -> onUpdateHomeSpacing { it.copy(dockTopMarginDp = v) } }
-                            )
                             LiveSpacingSlider(
                                 label = "Dock bottom margin",
                                 value = spacingConfig.home.dockBottomMarginDp,
@@ -344,13 +327,15 @@ fun SpacingOverlayEditor(
                                 unitSuffix = " cols",
                                 onChange = { cols -> onSetDrawerGridDimensions(cols, drawerGridRows) }
                             )
-                            LiveSpacingSlider(
-                                label = "Drawer rows",
-                                value = drawerGridRows,
-                                range = 2..12,
-                                unitSuffix = " rows",
-                                onChange = { rows -> onSetDrawerGridDimensions(drawerGridCols, rows) }
-                            )
+                            if (drawerStyle != AppDrawerStyle.VERTICAL_GRID) {
+                                LiveSpacingSlider(
+                                    label = "Drawer rows",
+                                    value = drawerGridRows,
+                                    range = 2..12,
+                                    unitSuffix = " rows",
+                                    onChange = { rows -> onSetDrawerGridDimensions(drawerGridCols, rows) }
+                                )
+                            }
                             LiveSpacingSlider(
                                 label = "Horizontal edge margin",
                                 value = spacingConfig.drawer.horizontalMarginDp,
@@ -362,24 +347,6 @@ fun SpacingOverlayEditor(
                                 value = spacingConfig.drawer.verticalMarginDp,
                                 range = 0..48,
                                 onChange = { v -> onUpdateDrawerSpacing { it.copy(verticalMarginDp = v) } }
-                            )
-                            LiveSpacingSlider(
-                                label = "Row spacing",
-                                value = spacingConfig.drawer.itemRowSpacingDp,
-                                range = 0..28,
-                                onChange = { v -> onUpdateDrawerSpacing { it.copy(itemRowSpacingDp = v) } }
-                            )
-                            LiveSpacingSlider(
-                                label = "Column spacing",
-                                value = spacingConfig.drawer.itemColSpacingDp,
-                                range = 0..24,
-                                onChange = { v -> onUpdateDrawerSpacing { it.copy(itemColSpacingDp = v) } }
-                            )
-                            LiveSpacingSlider(
-                                label = "Cell padding",
-                                value = spacingConfig.drawer.cellPaddingDp,
-                                range = 0..16,
-                                onChange = { v -> onUpdateDrawerSpacing { it.copy(cellPaddingDp = v) } }
                             )
                             LiveSpacingSlider(
                                 label = "Top bar clearance",

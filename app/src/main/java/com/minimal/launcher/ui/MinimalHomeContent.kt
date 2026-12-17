@@ -1,12 +1,14 @@
 package com.minimal.launcher.ui
 
-import android.app.WallpaperColors
-import android.app.WallpaperManager
 import android.content.Intent
-import android.graphics.Bitmap
-import android.os.Build
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -19,14 +21,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -35,6 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,11 +51,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -62,14 +67,14 @@ import androidx.compose.ui.unit.sp
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.MinimalHorizontalAlign
-import com.minimal.launcher.data.MinimalTextColorMode
-import com.minimal.launcher.ui.components.LauncherWallpaper
-import com.minimal.launcher.ui.components.WallpaperStorage
+import com.minimal.launcher.data.SectionLabelStyle
+import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
-import com.minimal.launcher.ui.theme.LocalLauncherIsDark
+import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
+import com.minimal.launcher.ui.theme.rememberHomeAdaptiveLabelSpec
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -96,7 +101,6 @@ fun MinimalHomeContent(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val isDarkTheme = LocalLauncherIsDark.current
 
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -106,31 +110,37 @@ fun MinimalHomeContent(
         }
     }
 
+    var isMinimalEditMode by remember { mutableStateOf(false) }
     var showEmptySpaceMenu by remember { mutableStateOf(false) }
     var selectedMinimalAppMenu by remember { mutableStateOf<InstalledApp?>(null) }
 
-    val textColor = remember(
-        uiState.minimalTextColorMode,
-        uiState.minimalCustomTextColor,
-        uiState.wallpaperId,
-        uiState.wallpaperRevision,
-        isDarkTheme
-    ) {
-        if (uiState.minimalTextColorMode == MinimalTextColorMode.CUSTOM) {
-            Color(uiState.minimalCustomTextColor.toInt())
-        } else {
-            resolveAutoWallpaperTextColor(context, uiState.wallpaperId, uiState.wallpaperRevision, isDarkTheme)
-        }
+    BackHandler(enabled = isMinimalEditMode) {
+        isMinimalEditMode = false
     }
-    val secondaryTextColor = textColor.copy(alpha = 0.78f)
-    val shadowColor = if (textColor.luminance() > 0.5f) {
-        Color.Black.copy(alpha = 0.45f)
-    } else {
-        Color.White.copy(alpha = 0.35f)
-    }
-    val textShadow = remember(shadowColor) {
-        Shadow(color = shadowColor, offset = Offset(0f, 1.5f), blurRadius = 4f)
-    }
+
+    val canvasScale by animateFloatAsState(
+        targetValue = if (isMinimalEditMode) 0.85f else 1f,
+        animationSpec = tween(durationMillis = 220),
+        label = "minimal_home_edit_scale"
+    )
+    val frameAlpha = ((1f - canvasScale) / 0.15f).coerceIn(0f, 1f)
+
+    val labelSpec = rememberHomeAdaptiveLabelSpec(
+        style = SectionLabelStyle(
+            showLabels = true,
+            labelSizeSp = uiState.minimalLabelSizeSp.coerceIn(12, 28),
+            colorMode = uiState.minimalTextColorMode,
+            customColorArgb = uiState.minimalCustomTextColor
+        ),
+        wallpaperId = uiState.wallpaperId,
+        wallpaperRevision = uiState.wallpaperRevision,
+        overrideFontSizeSp = uiState.minimalLabelSizeSp.coerceIn(12, 28),
+        forceVisible = true
+    )
+    val textColor = labelSpec.textColor
+    val secondaryTextColor = labelSpec.secondaryTextColor
+    val textShadow = labelSpec.shadow
+    val itemFontSizeSp = labelSpec.fontSizeSp.sp
 
     val colAlignment = when (uiState.minimalHorizontalAlign) {
         MinimalHorizontalAlign.LEFT -> Alignment.Start
@@ -171,84 +181,117 @@ fun MinimalHomeContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding()
-            .pointerInput(uiState.swipeUpAction, uiState.swipeDownAction, uiState.doubleTapAction) {
-                val thresholdPx = 76.dp.toPx()
-                val tapSlopPx = viewConfiguration.touchSlop
-                val longPressMs = viewConfiguration.longPressTimeoutMillis
-                var lastTapTime = 0L
+            .then(
+                if (frameAlpha > 0.01f) Modifier.background(PureBlack.copy(alpha = 0.38f * frameAlpha))
+                else Modifier
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = canvasScale
+                    scaleY = canvasScale
+                    transformOrigin = TransformOrigin.Center
+                }
+                .then(
+                    if (frameAlpha > 0.01f) {
+                        Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .border(1.dp, HairlineBorder.copy(alpha = 0.9f * frameAlpha), RoundedCornerShape(24.dp))
+                    } else {
+                        Modifier
+                    }
+                )
+                .systemBarsPadding()
+                .pointerInput(uiState.swipeUpAction, uiState.swipeDownAction, uiState.doubleTapAction, uiState.longPressAction, isMinimalEditMode) {
+                    val thresholdPx = 76.dp.toPx()
+                    val tapSlopPx = viewConfiguration.touchSlop
+                    val longPressMs = viewConfiguration.longPressTimeoutMillis
+                    var lastTapTime = 0L
 
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val downTime = System.currentTimeMillis()
-                    var totalDx = 0f
-                    var totalDy = 0f
-                    var moved = false
-                    var pullingDrawer = false
-                    var swipeTriggered = false
-                    var longPressTriggered = false
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downTime = System.currentTimeMillis()
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var moved = false
+                        var pullingDrawer = false
+                        var swipeTriggered = false
+                        var longPressTriggered = false
 
-                    while (true) {
-                        val rem = (longPressMs - (System.currentTimeMillis() - downTime)).coerceAtLeast(1L)
-                        val event = if (!moved && !longPressTriggered) {
-                            withTimeoutOrNull(rem) { awaitPointerEvent() }
-                        } else {
-                            awaitPointerEvent()
-                        }
-
-                        if (event == null) {
-                            longPressTriggered = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showEmptySpaceMenu = true
-                            break
-                        }
-
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            if (pullingDrawer) {
-                                val shouldOpen = (-totalDy) > thresholdPx * 0.9f
-                                onDrawerPullEnd(shouldOpen)
-                            } else if (!moved && !swipeTriggered && !change.isConsumed) {
-                                val nowMs = System.currentTimeMillis()
-                                if (nowMs - lastTapTime < 280L) {
-                                    lastTapTime = 0L
-                                    onGesture(uiState.doubleTapAction)
-                                } else {
-                                    lastTapTime = nowMs
-                                }
+                        while (true) {
+                            val rem = (longPressMs - (System.currentTimeMillis() - downTime)).coerceAtLeast(1L)
+                            val event = if (!moved && !longPressTriggered) {
+                                withTimeoutOrNull(rem) { awaitPointerEvent() }
+                            } else {
+                                awaitPointerEvent()
                             }
-                            break
-                        }
 
-                        val delta = change.positionChange()
-                        totalDx += delta.x
-                        totalDy += delta.y
-                        if (hypot(totalDx, totalDy) > tapSlopPx) {
-                            moved = true
-                        }
+                            if (event == null) {
+                                longPressTriggered = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (uiState.longPressAction != GestureAction.NONE && !isMinimalEditMode) {
+                                    if (uiState.longPressAction == GestureAction.EDIT_HOME) {
+                                        isMinimalEditMode = true
+                                    } else {
+                                        onGesture(uiState.longPressAction)
+                                    }
+                                } else {
+                                    isMinimalEditMode = true
+                                    showEmptySpaceMenu = true
+                                }
+                                continue
+                            }
 
-                        if (!swipeTriggered && !change.isConsumed) {
-                            if (uiState.swipeUpAction == GestureAction.OPEN_DRAWER &&
-                                (pullingDrawer || (totalDy < -tapSlopPx && abs(totalDy) > abs(totalDx) * 1.15f))
-                            ) {
-                                pullingDrawer = true
-                                val maxPullPx = (size.height * 0.42f).coerceAtLeast(180f)
-                                onDrawerPullProgress((-totalDy / maxPullPx).coerceIn(0f, 1f))
-                            } else if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
-                                swipeTriggered = true
-                                if (totalDy < 0f) onGesture(uiState.swipeUpAction)
-                                else onGesture(uiState.swipeDownAction)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (longPressTriggered) {
+                                    change.consume()
+                                } else if (pullingDrawer) {
+                                    val shouldOpen = (-totalDy) > thresholdPx * 0.9f
+                                    onDrawerPullEnd(shouldOpen)
+                                } else if (!moved && !swipeTriggered && !change.isConsumed && !isMinimalEditMode) {
+                                    val nowMs = System.currentTimeMillis()
+                                    if (nowMs - lastTapTime < 280L) {
+                                        lastTapTime = 0L
+                                        onGesture(uiState.doubleTapAction)
+                                    } else {
+                                        lastTapTime = nowMs
+                                    }
+                                }
+                                break
+                            }
+
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            if (hypot(totalDx, totalDy) > tapSlopPx) {
+                                moved = true
+                            }
+
+                            if (!longPressTriggered && !swipeTriggered && !change.isConsumed && !isMinimalEditMode) {
+                                if (uiState.swipeUpAction == GestureAction.OPEN_DRAWER &&
+                                    (pullingDrawer || (totalDy < -tapSlopPx && abs(totalDy) > abs(totalDx) * 1.15f))
+                                ) {
+                                    pullingDrawer = true
+                                    val maxPullPx = (size.height * 0.42f).coerceAtLeast(180f)
+                                    onDrawerPullProgress((-totalDy / maxPullPx).coerceIn(0f, 1f))
+                                } else if (abs(totalDy) > thresholdPx && abs(totalDy) > abs(totalDx) * 1.15f) {
+                                    swipeTriggered = true
+                                    if (totalDy < 0f) onGesture(uiState.swipeUpAction)
+                                    else onGesture(uiState.swipeDownAction)
+                                }
                             }
                         }
                     }
                 }
-            }
-            .padding(start = startPad, end = endPad, top = 32.dp, bottom = 28.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = colAlignment
+                .padding(start = startPad, end = endPad, top = 32.dp, bottom = 28.dp)
         ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = colAlignment
+            ) {
             if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -313,7 +356,7 @@ fun MinimalHomeContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .clickable {
+                                .clickable(enabled = !isMinimalEditMode) {
                                     val weatherIntent = Intent(Intent.ACTION_MAIN).apply {
                                         addCategory("android.intent.category.APP_WEATHER")
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -348,37 +391,97 @@ fun MinimalHomeContent(
                 horizontalAlignment = colAlignment,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                favoriteApps.forEach { app ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .combinedClickable(
-                                onClick = { onLaunchApp(app) },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    selectedMinimalAppMenu = app
+                if (uiState.minimalTwoColumns && favoriteApps.size > 1) {
+                    favoriteApps.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            pair.forEach { app ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (isMinimalEditMode) {
+                                                    selectedMinimalAppMenu = app
+                                                } else {
+                                                    onLaunchApp(app)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                isMinimalEditMode = true
+                                                selectedMinimalAppMenu = app
+                                            }
+                                        )
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = when (uiState.minimalHorizontalAlign) {
+                                        MinimalHorizontalAlign.LEFT -> Alignment.CenterStart
+                                        MinimalHorizontalAlign.CENTER -> Alignment.Center
+                                        MinimalHorizontalAlign.RIGHT -> Alignment.CenterEnd
+                                    }
+                                ) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.headlineMedium.copy(
+                                            fontSize = itemFontSizeSp,
+                                            fontWeight = FontWeight.Normal,
+                                            shadow = textShadow
+                                        ),
+                                        color = textColor,
+                                        textAlign = textAlign,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            )
-                            .padding(vertical = 6.dp),
-                        contentAlignment = when (uiState.minimalHorizontalAlign) {
-                            MinimalHorizontalAlign.LEFT -> Alignment.CenterStart
-                            MinimalHorizontalAlign.CENTER -> Alignment.Center
-                            MinimalHorizontalAlign.RIGHT -> Alignment.CenterEnd
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
-                    ) {
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Normal,
-                                shadow = textShadow
-                            ),
-                            color = textColor,
-                            textAlign = textAlign,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    }
+                } else {
+                    favoriteApps.forEach { app ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isMinimalEditMode) {
+                                            selectedMinimalAppMenu = app
+                                        } else {
+                                            onLaunchApp(app)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        isMinimalEditMode = true
+                                        selectedMinimalAppMenu = app
+                                    }
+                                )
+                                .padding(vertical = 6.dp),
+                            contentAlignment = when (uiState.minimalHorizontalAlign) {
+                                MinimalHorizontalAlign.LEFT -> Alignment.CenterStart
+                                MinimalHorizontalAlign.CENTER -> Alignment.Center
+                                MinimalHorizontalAlign.RIGHT -> Alignment.CenterEnd
+                            }
+                        ) {
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = itemFontSizeSp,
+                                    fontWeight = FontWeight.Normal,
+                                    shadow = textShadow
+                                ),
+                                color = textColor,
+                                textAlign = textAlign,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -394,6 +497,54 @@ fun MinimalHomeContent(
 
             if (uiState.minimalAlignFromBottom) {
                 Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+        }
+
+        if (isMinimalEditMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .systemBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = { showEmptySpaceMenu = true },
+                    shape = CircleShape,
+                    color = SurfaceDark.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Text(
+                        text = "Options",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+                Surface(
+                    onClick = { isMinimalEditMode = false },
+                    shape = CircleShape,
+                    color = AccentWhite
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = "Done",
+                            tint = PureBlack,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Done",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PureBlack
+                        )
+                    }
+                }
             }
         }
     }
@@ -524,67 +675,4 @@ private fun MinimalMenuActionRow(
             color = TextPrimary
         )
     }
-}
-
-private fun resolveAutoWallpaperTextColor(
-    context: android.content.Context,
-    wallpaperId: String,
-    revision: Int,
-    isDarkTheme: Boolean
-): Color {
-    val wp = LauncherWallpaper.fromId(wallpaperId)
-    if (wp == LauncherWallpaper.PURE_BLACK) {
-        return Color(0xFFF6F6F8)
-    }
-    if (wp == LauncherWallpaper.CUSTOM_IMAGE) {
-        val img = WallpaperStorage.loadCustomBitmap(context)
-        if (img != null) {
-            val bmp = runCatching { img.asAndroidBitmap() }.getOrNull()
-            if (bmp != null) {
-                val luma = sampleBitmapLuminance(bmp)
-                return if (luma > 0.56f) Color(0xFF141418) else Color(0xFFF6F6F8)
-            }
-        }
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        val colors: WallpaperColors? = runCatching {
-            WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-        }.getOrNull()
-        if (colors != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val hints = colors.colorHints
-                if ((hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0) {
-                    return Color(0xFF141418)
-                }
-            }
-            val primaryLuma = colors.primaryColor.luminance()
-            return if (primaryLuma > 0.58f) Color(0xFF141418) else Color(0xFFF6F6F8)
-        }
-    }
-    return if (isDarkTheme) Color(0xFFF6F6F8) else Color(0xFF141418)
-}
-
-private fun sampleBitmapLuminance(bitmap: Bitmap): Float {
-    val w = bitmap.width
-    val h = bitmap.height
-    if (w <= 0 || h <= 0) return 0f
-    var sum = 0f
-    var count = 0
-    val stepX = (w / 8).coerceAtLeast(1)
-    val stepY = (h / 8).coerceAtLeast(1)
-    var y = stepY / 2
-    while (y < h) {
-        var x = stepX / 2
-        while (x < w) {
-            val px = bitmap.getPixel(x, y)
-            val r = ((px shr 16) and 0xFF) / 255f
-            val g = ((px shr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            sum += 0.2126f * r + 0.7152f * g + 0.0722f * b
-            count++
-            x += stepX
-        }
-        y += stepY
-    }
-    return if (count > 0) sum / count else 0f
 }
