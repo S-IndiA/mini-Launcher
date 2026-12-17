@@ -80,14 +80,22 @@ fun SpacingOverlayEditor(
     homeGridRows: Int = 5,
     drawerGridCols: Int = 4,
     drawerGridRows: Int = 6,
+    minimalDrawerColumns: Int = 1,
     minimalColumns: Int = 1,
     minimalHorizontalAlignFraction: Float = 0f,
     minimalVerticalAlignFraction: Float = 0f,
+    minimalClockHorizontalAlignFraction: Float = 0f,
+    minimalClockVerticalAlignFraction: Float = 0f,
     onSetHomeGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
+    onSetMinimalDrawerColumns: (Int) -> Unit = {},
     onSetMinimalColumns: (Int) -> Unit = {},
     onSetMinimalHorizontalAlignFraction: (Float) -> Unit = {},
     onSetMinimalVerticalAlignFraction: (Float) -> Unit = {},
+    onSetMinimalClockHorizontalAlignFraction: (Float) -> Unit = {},
+    onSetMinimalClockVerticalAlignFraction: (Float) -> Unit = {},
+    onResetMinimalAppsAlignment: () -> Unit = {},
+    onResetMinimalClockAlignment: () -> Unit = {},
     onResetMinimalAlignment: () -> Unit = {},
     onUpdateHomeSpacing: ((HomeSpacingConfig) -> HomeSpacingConfig) -> Unit,
     onResetHomeSpacing: () -> Unit,
@@ -97,22 +105,30 @@ fun SpacingOverlayEditor(
     onResetDrawerSpacing: () -> Unit,
     onClose: () -> Unit
 ) {
+    val isMinimalTarget = target == SpacingEditorTarget.MINIMAL_HOME || target == SpacingEditorTarget.MINIMAL_CLOCK
     // Dock / bottom-anchored Minimal Home panel starts at top so the edited surface remains visible.
     var dockPanelAtTop by remember(target) {
         mutableStateOf(
             target == SpacingEditorTarget.DOCK ||
-                (target == SpacingEditorTarget.MINIMAL_HOME && minimalVerticalAlignFraction >= 0.55f)
+                (target == SpacingEditorTarget.MINIMAL_HOME && minimalVerticalAlignFraction >= 0.55f) ||
+                (target == SpacingEditorTarget.MINIMAL_CLOCK && minimalClockVerticalAlignFraction >= 0.55f)
         )
     }
-    var activeSectionIndex by remember(target) { mutableIntStateOf(0) }
+    var activeSectionIndex by remember(target) {
+        mutableIntStateOf(if (target == SpacingEditorTarget.MINIMAL_CLOCK) 1 else 0)
+    }
     val density = LocalDensity.current
 
-    val sections = remember(target) {
+    val sections = remember(target, drawerStyle) {
         when (target) {
             SpacingEditorTarget.HOME -> listOf("Home Grid", "Folders")
             SpacingEditorTarget.DOCK -> listOf("Dock Padding & Margins")
-            SpacingEditorTarget.APP_DRAWER -> listOf("App Drawer", "Folders")
-            SpacingEditorTarget.MINIMAL_HOME -> listOf("Minimal Layout & Alignment")
+            SpacingEditorTarget.APP_DRAWER -> if (drawerStyle == AppDrawerStyle.MINIMAL) {
+                listOf("Minimal Drawer")
+            } else {
+                listOf("App Drawer", "Folders")
+            }
+            SpacingEditorTarget.MINIMAL_HOME, SpacingEditorTarget.MINIMAL_CLOCK -> listOf("Apps", "Clock")
         }
     }
     val safeSectionIdx = activeSectionIndex.coerceIn(0, sections.lastIndex)
@@ -193,7 +209,11 @@ fun SpacingOverlayEditor(
                                 SpacingEditorTarget.HOME -> "Live Padding · Home"
                                 SpacingEditorTarget.DOCK -> "Live Padding · Dock"
                                 SpacingEditorTarget.APP_DRAWER -> "Live Padding · App Drawer"
-                                SpacingEditorTarget.MINIMAL_HOME -> "Live Alignment · Minimal Home"
+                                SpacingEditorTarget.MINIMAL_HOME, SpacingEditorTarget.MINIMAL_CLOCK -> if (safeSectionIdx == 1) {
+                                    "Live Alignment · Clock"
+                                } else {
+                                    "Live Alignment · Minimal Apps"
+                                }
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary
@@ -218,7 +238,8 @@ fun SpacingOverlayEditor(
                     IconButton(
                         onClick = {
                             when {
-                                target == SpacingEditorTarget.MINIMAL_HOME -> onResetMinimalAlignment()
+                                isMinimalTarget && safeSectionIdx == 1 -> onResetMinimalClockAlignment()
+                                isMinimalTarget -> onResetMinimalAppsAlignment()
                                 target == SpacingEditorTarget.DOCK -> onResetHomeSpacing()
                                 target == SpacingEditorTarget.HOME && safeSectionIdx == 0 -> onResetHomeSpacing()
                                 target == SpacingEditorTarget.APP_DRAWER && safeSectionIdx == 0 -> onResetDrawerSpacing()
@@ -335,21 +356,31 @@ fun SpacingOverlayEditor(
                         }
 
                         target == SpacingEditorTarget.APP_DRAWER && safeSectionIdx == 0 -> {
-                            LiveSpacingSlider(
-                                label = "Drawer columns",
-                                value = drawerGridCols,
-                                range = 2..8,
-                                unitSuffix = " cols",
-                                onChange = { cols -> onSetDrawerGridDimensions(cols, drawerGridRows) }
-                            )
-                            if (drawerStyle != AppDrawerStyle.VERTICAL_GRID) {
+                            if (drawerStyle == AppDrawerStyle.MINIMAL) {
                                 LiveSpacingSlider(
-                                    label = "Drawer rows",
-                                    value = drawerGridRows,
-                                    range = 2..12,
-                                    unitSuffix = " rows",
-                                    onChange = { rows -> onSetDrawerGridDimensions(drawerGridCols, rows) }
+                                    label = "Minimal drawer columns",
+                                    value = minimalDrawerColumns.coerceIn(1, 2),
+                                    range = 1..2,
+                                    unitSuffix = if (minimalDrawerColumns >= 2) " cols" else " col",
+                                    onChange = onSetMinimalDrawerColumns
                                 )
+                            } else {
+                                LiveSpacingSlider(
+                                    label = "Drawer columns",
+                                    value = drawerGridCols,
+                                    range = 2..8,
+                                    unitSuffix = " cols",
+                                    onChange = { cols -> onSetDrawerGridDimensions(cols, drawerGridRows) }
+                                )
+                                if (drawerStyle != AppDrawerStyle.VERTICAL_GRID) {
+                                    LiveSpacingSlider(
+                                        label = "Drawer rows",
+                                        value = drawerGridRows,
+                                        range = 2..12,
+                                        unitSuffix = " rows",
+                                        onChange = { rows -> onSetDrawerGridDimensions(drawerGridCols, rows) }
+                                    )
+                                }
                             }
                             LiveSpacingSlider(
                                 label = "Horizontal edge margin",
@@ -371,7 +402,7 @@ fun SpacingOverlayEditor(
                             )
                         }
 
-                        target == SpacingEditorTarget.MINIMAL_HOME -> {
+                        isMinimalTarget && safeSectionIdx == 0 -> {
                             LiveSpacingSlider(
                                 label = "Column size",
                                 value = minimalColumns.coerceIn(1, 2),
@@ -386,7 +417,7 @@ fun SpacingOverlayEditor(
                                 else -> "Right ($hPct%)"
                             }
                             LiveFractionSlider(
-                                label = "Horizontal alignment",
+                                label = "Apps horizontal alignment",
                                 valueText = hDesc,
                                 fraction = minimalHorizontalAlignFraction,
                                 onChange = onSetMinimalHorizontalAlignFraction
@@ -398,10 +429,37 @@ fun SpacingOverlayEditor(
                                 else -> "Bottom ($vPct%)"
                             }
                             LiveFractionSlider(
-                                label = "Vertical alignment",
+                                label = "Apps vertical alignment",
                                 valueText = vDesc,
                                 fraction = minimalVerticalAlignFraction,
                                 onChange = onSetMinimalVerticalAlignFraction
+                            )
+                        }
+
+                        isMinimalTarget && safeSectionIdx == 1 -> {
+                            val chPct = (minimalClockHorizontalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                            val chDesc = when {
+                                chPct < 33 -> "Left ($chPct%)"
+                                chPct <= 67 -> "Center ($chPct%)"
+                                else -> "Right ($chPct%)"
+                            }
+                            LiveFractionSlider(
+                                label = "Clock horizontal alignment",
+                                valueText = chDesc,
+                                fraction = minimalClockHorizontalAlignFraction,
+                                onChange = onSetMinimalClockHorizontalAlignFraction
+                            )
+                            val cvPct = (minimalClockVerticalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                            val cvDesc = when {
+                                cvPct <= 15 -> "Top ($cvPct%)"
+                                cvPct <= 55 -> "Upper ($cvPct%)"
+                                else -> "Bottom ($cvPct%)"
+                            }
+                            LiveFractionSlider(
+                                label = "Clock vertical alignment",
+                                valueText = cvDesc,
+                                fraction = minimalClockVerticalAlignFraction,
+                                onChange = onSetMinimalClockVerticalAlignFraction
                             )
                         }
 

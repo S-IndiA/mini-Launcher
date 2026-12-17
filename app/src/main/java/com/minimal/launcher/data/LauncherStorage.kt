@@ -351,6 +351,7 @@ class LauncherStorage(context: Context) {
                 categoriesLabelStyle = LauncherInputValidator.clampLabelStyle(state.categoriesLabelStyle),
                 categoryAppsLabelStyle = LauncherInputValidator.clampLabelStyle(state.categoryAppsLabelStyle),
                 tabLabelStyle = LauncherInputValidator.clampLabelStyle(state.tabLabelStyle),
+                minimalDrawerLabelStyle = LauncherInputValidator.clampMinimalDrawerLabelStyle(state.minimalDrawerLabelStyle),
                 recentAppPackages = state.recentAppPackages.filter { LauncherInputValidator.isSafePackageIdentifier(it) }.distinct().take(16),
                 homePageCount = clampedPages,
                 mainHomePageIndex = state.mainHomePageIndex.coerceIn(0, clampedPages - 1),
@@ -360,6 +361,8 @@ class LauncherStorage(context: Context) {
                     .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS),
                 minimalHorizontalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalHorizontalAlignFraction, 0f),
                 minimalVerticalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalVerticalAlignFraction, 0f),
+                minimalClockHorizontalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalClockHorizontalAlignFraction, 0f),
+                minimalClockVerticalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalClockVerticalAlignFraction, 0f),
                 minimalLabelSizeSp = LauncherInputValidator.clampMinimalLabelSizeSp(state.minimalLabelSizeSp),
                 minimalCustomTextColor = LauncherInputValidator.sanitizeOpaqueColorArgb(
                     state.minimalCustomTextColor,
@@ -429,7 +432,10 @@ class LauncherStorage(context: Context) {
                 put("categoriesLabelStyle", serializeLabelStyleObj(s.categoriesLabelStyle))
                 put("categoryAppsLabelStyle", serializeLabelStyleObj(s.categoryAppsLabelStyle))
                 put("tabLabelStyle", serializeLabelStyleObj(s.tabLabelStyle))
+                put("minimalDrawerLabelStyle", serializeMinimalDrawerLabelStyleObj(s.minimalDrawerLabelStyle))
+                put("minimalDrawerTwoColumns", s.minimalDrawerTwoColumns)
                 put("showDock", s.showDock)
+                put("dockUseRecentAppsWhenEmpty", s.dockUseRecentAppsWhenEmpty)
                 put("showRecentApps", s.showRecentApps)
                 put("recentAppPackages", JSONArray(s.recentAppPackages))
                 put("drawerTransitionStyle", s.drawerTransitionStyle.id)
@@ -473,6 +479,7 @@ class LauncherStorage(context: Context) {
                 put("homeMode", s.homeMode.id)
                 put("mainHomePageIndex", s.mainHomePageIndex)
                 put("minimalPinnedPackages", JSONArray(s.minimalPinnedPackages))
+                put("minimalUseRecentAppsWhenEmpty", s.minimalUseRecentAppsWhenEmpty)
                 put("minimalShowClock", s.minimalShowClock)
                 put("minimalShowDate", s.minimalShowDate)
                 put("minimalShowWeather", s.minimalShowWeather)
@@ -481,6 +488,8 @@ class LauncherStorage(context: Context) {
                 put("minimalAlignFromBottom", s.minimalAlignFromBottom)
                 put("minimalHorizontalAlignFraction", s.minimalHorizontalAlignFraction.toDouble())
                 put("minimalVerticalAlignFraction", s.minimalVerticalAlignFraction.toDouble())
+                put("minimalClockHorizontalAlignFraction", s.minimalClockHorizontalAlignFraction.toDouble())
+                put("minimalClockVerticalAlignFraction", s.minimalClockVerticalAlignFraction.toDouble())
                 put("minimalLabelSizeSp", s.minimalLabelSizeSp)
                 put("minimalTextColorMode", s.minimalTextColorMode.id)
                 put("minimalCustomTextColor", s.minimalCustomTextColor)
@@ -524,6 +533,15 @@ class LauncherStorage(context: Context) {
             val categories = parseCategoriesArray(root.optJSONArray("categories")).ifEmpty { DefaultCategories.initial }
             val workProfileMode = WorkProfileDisplayMode.fromId(optNullableString(root, "workProfileMode"))
             val drawerStyle = AppDrawerStyle.fromId(optNullableString(root, "drawerStyle"))
+            val resolvedMinimalH = if (root.has("minimalHorizontalAlignFraction")) {
+                root.optDouble("minimalHorizontalAlignFraction", 0.0).toFloat()
+            } else {
+                when (MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign"))) {
+                    MinimalHorizontalAlign.LEFT -> 0f
+                    MinimalHorizontalAlign.CENTER -> 0.5f
+                    MinimalHorizontalAlign.RIGHT -> 1f
+                }
+            }
 
             return sanitizeState(
                 LauncherStateData(
@@ -567,7 +585,10 @@ class LauncherStorage(context: Context) {
                     categoriesLabelStyle = parseLabelStyleObj(root.optJSONObject("categoriesLabelStyle")),
                     categoryAppsLabelStyle = parseLabelStyleObj(root.optJSONObject("categoryAppsLabelStyle")),
                     tabLabelStyle = parseLabelStyleObj(root.optJSONObject("tabLabelStyle")),
+                    minimalDrawerLabelStyle = parseMinimalDrawerLabelStyleObj(root.optJSONObject("minimalDrawerLabelStyle")),
+                    minimalDrawerTwoColumns = root.optBoolean("minimalDrawerTwoColumns", false),
                     showDock = root.optBoolean("showDock", true),
+                    dockUseRecentAppsWhenEmpty = root.optBoolean("dockUseRecentAppsWhenEmpty", false),
                     showRecentApps = root.optBoolean("showRecentApps", true),
                     recentAppPackages = parseStringListArray(root.optJSONArray("recentAppPackages")),
                     drawerTransitionStyle = DrawerTransitionStyle.fromId(optNullableString(root, "drawerTransitionStyle")),
@@ -618,25 +639,28 @@ class LauncherStorage(context: Context) {
                     },
                     mainHomePageIndex = root.optInt("mainHomePageIndex", 0),
                     minimalPinnedPackages = parseStringListArray(root.optJSONArray("minimalPinnedPackages")),
+                    minimalUseRecentAppsWhenEmpty = root.optBoolean("minimalUseRecentAppsWhenEmpty", false),
                     minimalShowClock = root.optBoolean("minimalShowClock", true),
                     minimalShowDate = root.optBoolean("minimalShowDate", true),
                     minimalShowWeather = root.optBoolean("minimalShowWeather", true),
                     minimalTwoColumns = root.optBoolean("minimalTwoColumns", false),
                     minimalHorizontalAlign = MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign")),
                     minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
-                    minimalHorizontalAlignFraction = if (root.has("minimalHorizontalAlignFraction")) {
-                        root.optDouble("minimalHorizontalAlignFraction", 0.0).toFloat()
-                    } else {
-                        when (MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign"))) {
-                            MinimalHorizontalAlign.LEFT -> 0f
-                            MinimalHorizontalAlign.CENTER -> 0.5f
-                            MinimalHorizontalAlign.RIGHT -> 1f
-                        }
-                    },
+                    minimalHorizontalAlignFraction = resolvedMinimalH,
                     minimalVerticalAlignFraction = if (root.has("minimalVerticalAlignFraction")) {
                         root.optDouble("minimalVerticalAlignFraction", 0.0).toFloat()
                     } else {
                         if (root.optBoolean("minimalAlignFromBottom", false)) 1f else 0f
+                    },
+                    minimalClockHorizontalAlignFraction = if (root.has("minimalClockHorizontalAlignFraction")) {
+                        root.optDouble("minimalClockHorizontalAlignFraction", 0.0).toFloat()
+                    } else {
+                        resolvedMinimalH
+                    },
+                    minimalClockVerticalAlignFraction = if (root.has("minimalClockVerticalAlignFraction")) {
+                        root.optDouble("minimalClockVerticalAlignFraction", 0.0).toFloat()
+                    } else {
+                        0f
                     },
                     minimalLabelSizeSp = root.optInt("minimalLabelSizeSp", 18),
                     minimalTextColorMode = MinimalTextColorMode.fromId(optNullableString(root, "minimalTextColorMode")),
@@ -857,6 +881,28 @@ class LauncherStorage(context: Context) {
                 SectionLabelStyle(
                     showLabels = obj.optBoolean("showLabels", true),
                     labelSizeSp = obj.optInt("sizeSp", 12),
+                    colorMode = MinimalTextColorMode.fromId(optNullableString(obj, "colorMode")),
+                    customColorArgb = obj.optLong("customColor", 0xFFFFFFFFL)
+                )
+            )
+        }
+
+        fun serializeMinimalDrawerLabelStyleObj(style: SectionLabelStyle): JSONObject {
+            val clean = LauncherInputValidator.clampMinimalDrawerLabelStyle(style)
+            return JSONObject().apply {
+                put("showLabels", true)
+                put("sizeSp", clean.labelSizeSp)
+                put("colorMode", clean.colorMode.id)
+                put("customColor", clean.customColorArgb)
+            }
+        }
+
+        fun parseMinimalDrawerLabelStyleObj(obj: JSONObject?): SectionLabelStyle {
+            if (obj == null) return SectionLabelStyle(showLabels = true, labelSizeSp = 18)
+            return LauncherInputValidator.clampMinimalDrawerLabelStyle(
+                SectionLabelStyle(
+                    showLabels = true,
+                    labelSizeSp = obj.optInt("sizeSp", 18),
                     colorMode = MinimalTextColorMode.fromId(optNullableString(obj, "colorMode")),
                     customColorArgb = obj.optLong("customColor", 0xFFFFFFFFL)
                 )

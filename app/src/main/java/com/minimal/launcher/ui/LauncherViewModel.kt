@@ -135,7 +135,10 @@ data class LauncherUiState(
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
+    val minimalDrawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 18),
+    val minimalDrawerTwoColumns: Boolean = false,
     val showDock: Boolean = true,
+    val dockUseRecentAppsWhenEmpty: Boolean = false,
     val showRecentApps: Boolean = true,
     val recentAppPackages: List<String> = emptyList(),
     val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
@@ -181,6 +184,7 @@ data class LauncherUiState(
     val homeMode: HomeMode = HomeMode.STANDARD_GRID,
     val mainHomePageIndex: Int = 0,
     val minimalPinnedPackages: List<String> = emptyList(),
+    val minimalUseRecentAppsWhenEmpty: Boolean = false,
     val minimalShowClock: Boolean = true,
     val minimalShowDate: Boolean = true,
     val minimalShowWeather: Boolean = true,
@@ -189,6 +193,8 @@ data class LauncherUiState(
     val minimalAlignFromBottom: Boolean = false,
     val minimalHorizontalAlignFraction: Float = 0f,
     val minimalVerticalAlignFraction: Float = 0f,
+    val minimalClockHorizontalAlignFraction: Float = 0f,
+    val minimalClockVerticalAlignFraction: Float = 0f,
     val minimalLabelSizeSp: Int = 18,
     val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
     val minimalCustomTextColor: Long = 0xFFFFFFFFL,
@@ -219,8 +225,8 @@ data class LauncherUiState(
     val tabCategoryOrder: List<String> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val lastSeenChangelogVersionCode: Int = 0,
-    val currentVersionCode: Int = 48,
-    val currentVersionName: String = "0.0.48-beta",
+    val currentVersionCode: Int = 49,
+    val currentVersionName: String = "0.0.49-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherLabel: String = "System Default",
@@ -243,6 +249,9 @@ data class LauncherUiState(
     val effectiveMinimalColumnCount: Int
         get() = if (minimalTwoColumns) 2 else 1
 
+    val effectiveMinimalDrawerColumnCount: Int
+        get() = if (minimalDrawerTwoColumns) 2 else 1
+
     val showHomeLabels: Boolean
         get() = homeLabelStyle.showLabels
 
@@ -251,6 +260,7 @@ data class LauncherUiState(
         AppDrawerStyle.VERTICAL_GRID -> verticalLabelStyle
         AppDrawerStyle.FOLDERS -> categoriesLabelStyle
         AppDrawerStyle.TAB -> tabLabelStyle
+        AppDrawerStyle.MINIMAL -> minimalDrawerLabelStyle
     }
 
     val activeDrawerLabelStyle: SectionLabelStyle
@@ -263,7 +273,7 @@ data class LauncherUiState(
         get() = when (drawerStyle) {
             AppDrawerStyle.FOLDERS -> categoriesAlignBottom
             AppDrawerStyle.TAB -> tabsAlignBottom
-            AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID -> false
+            AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.MINIMAL -> false
         }
 
     val effectiveMainHomePageIndex: Int
@@ -276,9 +286,14 @@ data class LauncherUiState(
             if (resolved.isNotEmpty()) {
                 return resolved.take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
             }
-            val fallback = (pinnedPackages.mapNotNull { byPkg[it] } + visibleApps)
-                .distinctBy { it.packageName }
-            return fallback.take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
+            return if (minimalUseRecentAppsWhenEmpty) {
+                recentAppPackages
+                    .mapNotNull { byPkg[it] }
+                    .distinctBy { it.packageName }
+                    .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
+            } else {
+                emptyList()
+            }
         }
 
     val visibleApps: List<InstalledApp>
@@ -343,7 +358,16 @@ data class LauncherUiState(
     val dockApps: List<InstalledApp>
         get() {
             val byPkg = visibleApps.associateBy { it.packageName }
-            return dockPackages.mapNotNull { byPkg[it] }.take(maxDockApps)
+            val pinned = dockPackages.mapNotNull { byPkg[it] }.take(maxDockApps)
+            if (pinned.isNotEmpty()) return pinned
+            return if (dockUseRecentAppsWhenEmpty) {
+                recentAppPackages
+                    .mapNotNull { byPkg[it] }
+                    .distinctBy { it.packageName }
+                    .take(maxDockApps)
+            } else {
+                emptyList()
+            }
         }
 
     fun appsForCategory(categoryId: String): List<InstalledApp> {
@@ -355,7 +379,7 @@ data class LauncherUiState(
 
     fun orderedCategoriesForFoldersMode(): List<AppCategory> {
         val candidates = categories.filter { it.id != "other" && appsForCategory(it.id).isNotEmpty() }
-        return when (folderSortMode) {
+        val sorted = when (folderSortMode) {
             FolderSortMode.ALPHABETICAL -> candidates.sortedBy { it.name.lowercase() }
             FolderSortMode.MOST_APPS -> candidates.sortedWith(
                 compareByDescending<AppCategory> { appsForCategory(it.id).size }
@@ -368,6 +392,12 @@ data class LauncherUiState(
                         .thenBy { it.name.lowercase() }
                 )
             }
+        }
+        return if (workFirstInHvMode) {
+            val work = sorted.firstOrNull { it.id == "work" }
+            if (work != null) listOf(work) + sorted.filterNot { it.id == "work" } else sorted
+        } else {
+            sorted
         }
     }
 
@@ -420,31 +450,42 @@ data class LauncherUiState(
             nonEmpty.filterNot { it.category.id in hiddenTabCategoryIds }.ifEmpty { nonEmpty }
         }
 
-        if (tabCategoryOrder.isNotEmpty()) {
+        val baseSorted = if (tabCategoryOrder.isNotEmpty()) {
             val rank = tabCategoryOrder.withIndex().associate { (i, id) -> id to i }
-            return filtered.sortedWith(
+            filtered.sortedWith(
                 compareBy<TabCategoryGroup> { rank[it.category.id] ?: Int.MAX_VALUE }
                     .thenBy { it.category.name.lowercase() }
             )
-        }
-
-        return when (folderSortMode) {
-            FolderSortMode.ALPHABETICAL -> filtered.sortedWith(
-                compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
-                    .thenBy { it.category.name.lowercase() }
-            )
-            FolderSortMode.MOST_APPS -> filtered.sortedWith(
-                compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
-                    .thenByDescending { it.apps.size }
-                    .thenBy { it.category.name.lowercase() }
-            )
-            FolderSortMode.CUSTOM -> {
-                val rank = categoryOrder.withIndex().associate { (i, id) -> id to i }
-                filtered.sortedWith(
-                    compareBy<TabCategoryGroup> { rank[it.category.id] ?: Int.MAX_VALUE }
+        } else {
+            when (folderSortMode) {
+                FolderSortMode.ALPHABETICAL -> filtered.sortedWith(
+                    compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
                         .thenBy { it.category.name.lowercase() }
                 )
+                FolderSortMode.MOST_APPS -> filtered.sortedWith(
+                    compareBy<TabCategoryGroup> { it.category.id == "other" || it.category.id == "unknown" }
+                        .thenByDescending { it.apps.size }
+                        .thenBy { it.category.name.lowercase() }
+                )
+                FolderSortMode.CUSTOM -> {
+                    val rank = categoryOrder.withIndex().associate { (i, id) -> id to i }
+                    filtered.sortedWith(
+                        compareBy<TabCategoryGroup> { rank[it.category.id] ?: Int.MAX_VALUE }
+                            .thenBy { it.category.name.lowercase() }
+                    )
+                }
             }
+        }
+
+        return if (workFirstInHvMode) {
+            val workGroup = baseSorted.firstOrNull { it.category.id == "work" }
+            if (workGroup != null) {
+                listOf(workGroup) + baseSorted.filterNot { it.category.id == "work" }
+            } else {
+                baseSorted
+            }
+        } else {
+            baseSorted
         }
     }
 
@@ -700,7 +741,10 @@ class LauncherController private constructor(private val appContext: Application
                     categoriesLabelStyle = saved.categoriesLabelStyle,
                     categoryAppsLabelStyle = saved.categoryAppsLabelStyle,
                     tabLabelStyle = saved.tabLabelStyle,
+                    minimalDrawerLabelStyle = saved.minimalDrawerLabelStyle,
+                    minimalDrawerTwoColumns = saved.minimalDrawerTwoColumns,
                     showDock = saved.showDock,
+                    dockUseRecentAppsWhenEmpty = saved.dockUseRecentAppsWhenEmpty,
                     showRecentApps = saved.showRecentApps,
                     recentAppPackages = mergedRecents,
                     drawerTransitionStyle = saved.drawerTransitionStyle,
@@ -745,6 +789,7 @@ class LauncherController private constructor(private val appContext: Application
                     homeMode = saved.homeMode,
                     mainHomePageIndex = saved.mainHomePageIndex,
                     minimalPinnedPackages = saved.minimalPinnedPackages,
+                    minimalUseRecentAppsWhenEmpty = saved.minimalUseRecentAppsWhenEmpty,
                     minimalShowClock = saved.minimalShowClock,
                     minimalShowDate = saved.minimalShowDate,
                     minimalShowWeather = saved.minimalShowWeather,
@@ -753,6 +798,8 @@ class LauncherController private constructor(private val appContext: Application
                     minimalAlignFromBottom = saved.minimalAlignFromBottom,
                     minimalHorizontalAlignFraction = saved.minimalHorizontalAlignFraction,
                     minimalVerticalAlignFraction = saved.minimalVerticalAlignFraction,
+                    minimalClockHorizontalAlignFraction = saved.minimalClockHorizontalAlignFraction,
+                    minimalClockVerticalAlignFraction = saved.minimalClockVerticalAlignFraction,
                     minimalLabelSizeSp = saved.minimalLabelSizeSp,
                     minimalTextColorMode = saved.minimalTextColorMode,
                     minimalCustomTextColor = saved.minimalCustomTextColor,
@@ -1329,7 +1376,7 @@ class LauncherController private constructor(private val appContext: Application
             when (state.drawerStyle) {
                 AppDrawerStyle.FOLDERS -> state.copy(categoriesAlignBottom = enabled)
                 AppDrawerStyle.TAB -> state.copy(tabsAlignBottom = enabled)
-                AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID -> state
+                AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.MINIMAL -> state
             }
         }
         persistCurrentState()
@@ -2174,8 +2221,32 @@ class LauncherController private constructor(private val appContext: Application
                 AppDrawerStyle.TAB -> state.copy(
                     tabLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.tabLabelStyle))
                 )
+                AppDrawerStyle.MINIMAL -> state.copy(
+                    minimalDrawerLabelStyle = LauncherInputValidator.clampMinimalDrawerLabelStyle(
+                        transform(state.minimalDrawerLabelStyle)
+                    )
+                )
             }
         }
+        persistCurrentState()
+    }
+
+    fun setMinimalDrawerTwoColumns(twoColumns: Boolean) {
+        _uiState.update { it.copy(minimalDrawerTwoColumns = twoColumns) }
+        persistCurrentState()
+    }
+
+    fun setMinimalDrawerColumns(columns: Int) {
+        setMinimalDrawerTwoColumns(columns >= 2)
+    }
+
+    fun setDockUseRecentAppsWhenEmpty(enabled: Boolean) {
+        _uiState.update { it.copy(dockUseRecentAppsWhenEmpty = enabled) }
+        persistCurrentState()
+    }
+
+    fun setMinimalUseRecentAppsWhenEmpty(enabled: Boolean) {
+        _uiState.update { it.copy(minimalUseRecentAppsWhenEmpty = enabled) }
         persistCurrentState()
     }
 
@@ -2296,19 +2367,7 @@ class LauncherController private constructor(private val appContext: Application
 
     fun setHomeMode(mode: HomeMode) {
         _uiState.update { state ->
-            val prePopulated = if (mode == HomeMode.MINIMAL_TEXT && state.minimalPinnedPackages.isEmpty()) {
-                val byPkg = state.visibleApps.associateBy { it.packageName }
-                (state.pinnedPackages.mapNotNull { byPkg[it] } + state.visibleApps)
-                    .distinctBy { it.packageName }
-                    .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS)
-                    .map { it.packageName }
-            } else {
-                state.minimalPinnedPackages
-            }
-            state.copy(
-                homeMode = mode,
-                minimalPinnedPackages = prePopulated
-            )
+            state.copy(homeMode = mode)
         }
         if (mode == HomeMode.MINIMAL_TEXT) {
             refreshMinimalWeather(force = false)
@@ -2352,7 +2411,23 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun resetMinimalLayoutAlignment() {
+    fun setMinimalClockHorizontalAlignFraction(fraction: Float) {
+        val safe = LauncherInputValidator.clampAlignFraction(fraction, 0f)
+        _uiState.update {
+            it.copy(minimalClockHorizontalAlignFraction = safe)
+        }
+        persistCurrentState()
+    }
+
+    fun setMinimalClockVerticalAlignFraction(fraction: Float) {
+        val safe = LauncherInputValidator.clampAlignFraction(fraction, 0f)
+        _uiState.update {
+            it.copy(minimalClockVerticalAlignFraction = safe)
+        }
+        persistCurrentState()
+    }
+
+    fun resetMinimalAppsAlignment() {
         _uiState.update {
             it.copy(
                 minimalTwoColumns = false,
@@ -2360,6 +2435,31 @@ class LauncherController private constructor(private val appContext: Application
                 minimalAlignFromBottom = false,
                 minimalHorizontalAlignFraction = 0f,
                 minimalVerticalAlignFraction = 0f
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun resetMinimalClockAlignment() {
+        _uiState.update {
+            it.copy(
+                minimalClockHorizontalAlignFraction = 0f,
+                minimalClockVerticalAlignFraction = 0f
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun resetMinimalLayoutAlignment() {
+        _uiState.update {
+            it.copy(
+                minimalTwoColumns = false,
+                minimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
+                minimalAlignFromBottom = false,
+                minimalHorizontalAlignFraction = 0f,
+                minimalVerticalAlignFraction = 0f,
+                minimalClockHorizontalAlignFraction = 0f,
+                minimalClockVerticalAlignFraction = 0f
             )
         }
         persistCurrentState()
@@ -2941,7 +3041,10 @@ class LauncherController private constructor(private val appContext: Application
                         categoriesLabelStyle = data.categoriesLabelStyle,
                         categoryAppsLabelStyle = data.categoryAppsLabelStyle,
                         tabLabelStyle = data.tabLabelStyle,
+                        minimalDrawerLabelStyle = data.minimalDrawerLabelStyle,
+                        minimalDrawerTwoColumns = data.minimalDrawerTwoColumns,
                         showDock = data.showDock,
+                        dockUseRecentAppsWhenEmpty = data.dockUseRecentAppsWhenEmpty,
                         showRecentApps = data.showRecentApps,
                         recentAppPackages = data.recentAppPackages,
                         drawerTransitionStyle = data.drawerTransitionStyle,
@@ -2986,6 +3089,7 @@ class LauncherController private constructor(private val appContext: Application
                         homeMode = data.homeMode,
                         mainHomePageIndex = data.mainHomePageIndex,
                         minimalPinnedPackages = data.minimalPinnedPackages,
+                        minimalUseRecentAppsWhenEmpty = data.minimalUseRecentAppsWhenEmpty,
                         minimalShowClock = data.minimalShowClock,
                         minimalShowDate = data.minimalShowDate,
                         minimalShowWeather = data.minimalShowWeather,
@@ -2994,6 +3098,8 @@ class LauncherController private constructor(private val appContext: Application
                         minimalAlignFromBottom = data.minimalAlignFromBottom,
                         minimalHorizontalAlignFraction = data.minimalHorizontalAlignFraction,
                         minimalVerticalAlignFraction = data.minimalVerticalAlignFraction,
+                        minimalClockHorizontalAlignFraction = data.minimalClockHorizontalAlignFraction,
+                        minimalClockVerticalAlignFraction = data.minimalClockVerticalAlignFraction,
                         minimalLabelSizeSp = data.minimalLabelSizeSp,
                         minimalTextColorMode = data.minimalTextColorMode,
                         minimalCustomTextColor = data.minimalCustomTextColor,
@@ -3128,11 +3234,7 @@ class LauncherController private constructor(private val appContext: Application
         _uiState.update { state ->
             ensureFreshStartClockWidget(state.copy(setupCompleted = true))
         }
-        if (_uiState.value.dockPackages.isEmpty()) {
-            autoFillCommonDockApps()
-        } else {
-            persistCurrentState()
-        }
+        persistCurrentState()
     }
 
     fun resetSetup() {
@@ -3226,7 +3328,10 @@ class LauncherController private constructor(private val appContext: Application
         categoriesLabelStyle = s.categoriesLabelStyle,
         categoryAppsLabelStyle = s.categoryAppsLabelStyle,
         tabLabelStyle = s.tabLabelStyle,
+        minimalDrawerLabelStyle = s.minimalDrawerLabelStyle,
+        minimalDrawerTwoColumns = s.minimalDrawerTwoColumns,
         showDock = s.showDock,
+        dockUseRecentAppsWhenEmpty = s.dockUseRecentAppsWhenEmpty,
         showRecentApps = s.showRecentApps,
         recentAppPackages = s.recentAppPackages,
         drawerTransitionStyle = s.drawerTransitionStyle,
@@ -3271,6 +3376,7 @@ class LauncherController private constructor(private val appContext: Application
         homeMode = s.homeMode,
         mainHomePageIndex = s.mainHomePageIndex,
         minimalPinnedPackages = s.minimalPinnedPackages,
+        minimalUseRecentAppsWhenEmpty = s.minimalUseRecentAppsWhenEmpty,
         minimalShowClock = s.minimalShowClock,
         minimalShowDate = s.minimalShowDate,
         minimalShowWeather = s.minimalShowWeather,
@@ -3279,6 +3385,8 @@ class LauncherController private constructor(private val appContext: Application
         minimalAlignFromBottom = s.minimalAlignFromBottom,
         minimalHorizontalAlignFraction = s.minimalHorizontalAlignFraction,
         minimalVerticalAlignFraction = s.minimalVerticalAlignFraction,
+        minimalClockHorizontalAlignFraction = s.minimalClockHorizontalAlignFraction,
+        minimalClockVerticalAlignFraction = s.minimalClockVerticalAlignFraction,
         minimalLabelSizeSp = s.minimalLabelSizeSp,
         minimalTextColorMode = s.minimalTextColorMode,
         minimalCustomTextColor = s.minimalCustomTextColor,

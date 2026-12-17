@@ -2,6 +2,13 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.49-beta] - 2026-12-18
+- Stopped automatically pinning the first N alphabetical drawer apps onto Dock and Minimal Home when empty; added optional **Show Recent Apps when empty** toggles in **Minimal Home** and **Dock Settings**.
+- Replaced Drawer layout buttons with a **Dropdown Menu** adding a 5th **Minimal Drawer** layout (pure A–Z text app list with a `1–2` column slider, label typography controls, A–Z fast scrubber, and Work tab support).
+- Separated **Minimal Home Clock alignment** (`Horizontal` & `Vertical`) from **Pinned Apps alignment**, and made alignment items in **Home Screen** & **Spacing** settings auto-enter the interactive **Live GUI editor** directly on the Minimal Home surface.
+- Anchored a stationary root **Wallpaper** layer behind both Home and App Drawer transition layers so wallpapers remain fixed during drawer open/close animations.
+- Extended **Work First Mode** across every App Drawer layout (including **Categories**, **Tab Mode**, and **Minimal Drawer**), removed redundant custom briefcase overlays from individual Work app icons in favor of Android's native system work badge (keeping explicit Work masks on Work folders, categories, and tabs), and handled Quick Settings Caffeine tile long-press (`QS_TILE_PREFERENCES`) directly to Caffeine settings.
+
 ## [v0.0.48-beta] - 2026-12-18
 - Grouped **Minimal Home Screen** controls (`1–2` Column slider, continuous **Horizontal** & **Vertical** alignment sliders with an interactive real-time GUI editor directly on the Home Screen, and a `15` pinned apps limit).
 - Unified Home Edit Mode interactions: long-pressing in **Minimal Mode** zooms out and displays the same **Wallpaper / Widgets / Settings** bottom GUI bar as Standard Grid, removed top **Done** / **Options** buttons and quick-settings toggles, and made tapping empty space exit Edit Mode across both modes.

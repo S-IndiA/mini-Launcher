@@ -138,6 +138,19 @@ fun MinimalHomeContent(
     val startPad = (30f * (1f - hFraction) + 18f).dp
     val endPad = (30f * hFraction + 18f).dp
 
+    val clockHFraction = uiState.minimalClockHorizontalAlignFraction.coerceIn(0f, 1f)
+    val clockVFraction = uiState.minimalClockVerticalAlignFraction.coerceIn(0f, 1f)
+    val clockHBias = -1f + 2f * clockHFraction
+    val clockColAlignment: Alignment.Horizontal = BiasAlignment.Horizontal(clockHBias)
+    val clockTextAlign = when {
+        clockHFraction < 0.33f -> TextAlign.Start
+        clockHFraction <= 0.67f -> TextAlign.Center
+        else -> TextAlign.End
+    }
+    val clockStartPad = (30f * (1f - clockHFraction) + 18f).dp
+    val clockEndPad = (30f * clockHFraction + 18f).dp
+    val clockBelowApps = clockVFraction > 0.55f
+
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val timeText = remember(now, is24Hour) {
         val pattern = if (is24Hour) "HH:mm" else "h:mm"
@@ -269,23 +282,25 @@ fun MinimalHomeContent(
                         }
                     }
                 }
-                .padding(start = startPad, end = endPad, top = 32.dp, bottom = 28.dp)
+                .padding(top = 32.dp, bottom = 28.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = colAlignment
-            ) {
+            val renderHeader: @Composable () -> Unit = {
                 if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = colAlignment
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = clockStartPad, end = clockEndPad),
+                        horizontalAlignment = clockColAlignment
                     ) {
+                        if (!clockBelowApps && clockVFraction > 0.005f) {
+                            Spacer(modifier = Modifier.height((96f * (clockVFraction / 0.55f).coerceIn(0f, 1f)).dp))
+                        }
                         if (uiState.minimalShowClock) {
                             Row(
                                 verticalAlignment = Alignment.Bottom,
                                 horizontalArrangement = when {
-                                    hFraction < 0.33f -> Arrangement.Start
-                                    hFraction <= 0.67f -> Arrangement.Center
+                                    clockHFraction < 0.33f -> Arrangement.Start
+                                    clockHFraction <= 0.67f -> Arrangement.Center
                                     else -> Arrangement.End
                                 }
                             ) {
@@ -321,7 +336,7 @@ fun MinimalHomeContent(
                                     shadow = textShadow
                                 ),
                                 color = secondaryTextColor,
-                                textAlign = textAlign,
+                                textAlign = clockTextAlign,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -335,7 +350,7 @@ fun MinimalHomeContent(
                                     shadow = textShadow
                                 ),
                                 color = secondaryTextColor,
-                                textAlign = textAlign,
+                                textAlign = clockTextAlign,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -352,14 +367,28 @@ fun MinimalHomeContent(
                                     .padding(vertical = 2.dp)
                             )
                         }
+                        if (clockBelowApps && clockVFraction < 0.995f) {
+                            Spacer(modifier = Modifier.height((88f * ((1f - clockVFraction) / 0.45f).coerceIn(0f, 1f)).dp))
+                        }
                     }
-                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                if (!clockBelowApps) {
+                    renderHeader()
+                    if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
                 }
 
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .padding(start = startPad, end = endPad)
                 ) {
                     val viewportHeight = maxHeight
                     Box(
@@ -454,9 +483,9 @@ fun MinimalHomeContent(
                                 }
                             }
 
-                            if (favoriteApps.isEmpty()) {
+                            if (favoriteApps.isEmpty() && isMinimalEditMode) {
                                 Text(
-                                    text = "Long press anywhere to configure Minimal favorites",
+                                    text = "Tap Settings below to choose favorites or enable Recent Apps",
                                     style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
                                     color = secondaryTextColor,
                                     textAlign = textAlign
@@ -464,6 +493,13 @@ fun MinimalHomeContent(
                             }
                         }
                     }
+                }
+
+                if (clockBelowApps) {
+                    if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+                    renderHeader()
                 }
             }
         }

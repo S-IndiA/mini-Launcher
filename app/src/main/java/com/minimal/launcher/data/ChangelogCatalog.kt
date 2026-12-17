@@ -13,6 +13,17 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 49,
+            versionName = "0.0.49-beta",
+            highlights = listOf(
+                "Removed forced auto-pinning of the first alphabetical apps on Home, Dock, and Minimal Home; empty favorites stay clean unless the new Recent Apps fallback toggle is enabled in Settings.",
+                "Converted Drawer Layout selection into a Dropdown Menu featuring a 5th Minimal Drawer option (clean alphabetical A–Z text-only list with a 1–2 column slider, size/color styling, and A–Z fast scrubber).",
+                "Separated Minimal Home Clock alignment from Pinned Apps alignment and updated Settings alignment items to auto-enter the interactive on-screen Live GUI editor directly.",
+                "Anchored a fixed stationary wallpaper layer behind Home and App Drawer transitions so wallpapers never shift, scale, or flicker while opening/closing the drawer.",
+                "Extended Work First Mode across all App Drawer layouts (Categories, Tabs, Horizontal, Vertical, and Minimal Drawer), kept only the native system badge on individual Work app icons while preserving explicit Work badges on Work folders/categories/tabs, and wired Quick Settings Caffeine tile long-press directly to Caffeine settings."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 48,
             versionName = "0.0.48-beta",
             highlights = listOf(

@@ -91,6 +91,8 @@ import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.SpacingOverlayEditor
+import com.minimal.launcher.ui.components.StationaryDrawerBackdropOverlay
+import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
@@ -345,7 +347,7 @@ class MainActivity : ComponentActivity() {
                                     currentRoute = LauncherRoute.HOME
                                     drawerAnimatable.snapTo(0f)
                                 }
-                                SpacingEditorTarget.MINIMAL_HOME -> {
+                                SpacingEditorTarget.MINIMAL_HOME, SpacingEditorTarget.MINIMAL_CLOCK -> {
                                     if (uiState.homeMode != HomeMode.MINIMAL_TEXT) {
                                         viewModel.setHomeMode(HomeMode.MINIMAL_TEXT)
                                     }
@@ -494,6 +496,26 @@ class MainActivity : ComponentActivity() {
                             val showHomeLayer = drawerProgress < 0.995f
                             // Keep drawer pre-warmed in the composition tree when setupCompleted so drag frames stay 60/120fps.
                             val drawerPrewarmed = uiState.setupCompleted
+                            val fixedWallpaper = remember(uiState.wallpaperId) {
+                                LauncherWallpaper.fromId(uiState.wallpaperId)
+                            }
+
+                            WallpaperBackground(
+                                wallpaper = fixedWallpaper,
+                                revision = uiState.wallpaperRevision,
+                                rawWallpaper = true
+                            )
+                            StationaryDrawerBackdropOverlay(
+                                source = uiState.drawerBackgroundSource,
+                                solidColorArgb = uiState.drawerBackgroundColor,
+                                drawerImageRevision = uiState.drawerBackgroundImageRevision,
+                                fallbackWallpaper = fixedWallpaper,
+                                fallbackWallpaperRevision = uiState.wallpaperRevision,
+                                filter = uiState.drawerBackgroundFilter,
+                                filterIntensityPercent = uiState.drawerFilterIntensityPercent,
+                                filterCustomColorArgb = uiState.drawerFilterCustomColor,
+                                progress = drawerProgress
+                            )
 
                             if (showHomeLayer) {
                                 val homeModifier = Modifier
@@ -828,14 +850,22 @@ class MainActivity : ComponentActivity() {
                                 homeGridRows = uiState.homeGridRows,
                                 drawerGridCols = uiState.drawerGridCols,
                                 drawerGridRows = uiState.drawerGridRows,
+                                minimalDrawerColumns = uiState.effectiveMinimalDrawerColumnCount,
                                 minimalColumns = uiState.effectiveMinimalColumnCount,
                                 minimalHorizontalAlignFraction = uiState.minimalHorizontalAlignFraction,
                                 minimalVerticalAlignFraction = uiState.minimalVerticalAlignFraction,
+                                minimalClockHorizontalAlignFraction = uiState.minimalClockHorizontalAlignFraction,
+                                minimalClockVerticalAlignFraction = uiState.minimalClockVerticalAlignFraction,
                                 onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
                                 onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
+                                onSetMinimalDrawerColumns = viewModel::setMinimalDrawerColumns,
                                 onSetMinimalColumns = viewModel::setMinimalColumns,
                                 onSetMinimalHorizontalAlignFraction = viewModel::setMinimalHorizontalAlignFraction,
                                 onSetMinimalVerticalAlignFraction = viewModel::setMinimalVerticalAlignFraction,
+                                onSetMinimalClockHorizontalAlignFraction = viewModel::setMinimalClockHorizontalAlignFraction,
+                                onSetMinimalClockVerticalAlignFraction = viewModel::setMinimalClockVerticalAlignFraction,
+                                onResetMinimalAppsAlignment = viewModel::resetMinimalAppsAlignment,
+                                onResetMinimalClockAlignment = viewModel::resetMinimalClockAlignment,
                                 onResetMinimalAlignment = viewModel::resetMinimalLayoutAlignment,
                                 onUpdateHomeSpacing = viewModel::updateHomeSpacing,
                                 onResetHomeSpacing = viewModel::resetHomeSpacing,

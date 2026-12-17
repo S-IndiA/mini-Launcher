@@ -166,6 +166,12 @@ class LauncherStorageSchemaTest {
             workIconShapeSameAsPersonal = true,
             minimalHorizontalAlignFraction = 2.0f,
             minimalVerticalAlignFraction = -1.0f,
+            minimalClockHorizontalAlignFraction = 0.5f,
+            minimalClockVerticalAlignFraction = 1.8f,
+            minimalDrawerTwoColumns = true,
+            minimalDrawerLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 36),
+            minimalUseRecentAppsWhenEmpty = true,
+            dockUseRecentAppsWhenEmpty = true,
             drawerBackgroundSource = DrawerBackgroundSource.SOLID_COLOR,
             drawerBackgroundColor = 0x00112233L,
             minimalLabelSizeSp = 200,
@@ -208,6 +214,13 @@ class LauncherStorageSchemaTest {
         assertTrue(clean.workIconShapeSameAsPersonal)
         assertEquals(1f, clean.minimalHorizontalAlignFraction, 0.0001f)
         assertEquals(0f, clean.minimalVerticalAlignFraction, 0.0001f)
+        assertEquals(0.5f, clean.minimalClockHorizontalAlignFraction, 0.0001f)
+        assertEquals(1f, clean.minimalClockVerticalAlignFraction, 0.0001f)
+        assertTrue(clean.minimalDrawerTwoColumns)
+        assertTrue(clean.minimalDrawerLabelStyle.showLabels)
+        assertEquals(28, clean.minimalDrawerLabelStyle.labelSizeSp)
+        assertTrue(clean.minimalUseRecentAppsWhenEmpty)
+        assertTrue(clean.dockUseRecentAppsWhenEmpty)
         assertEquals(DrawerBackgroundSource.SOLID_COLOR, clean.drawerBackgroundSource)
         assertEquals(0xFF112233L, clean.drawerBackgroundColor)
         assertEquals(28, clean.minimalLabelSizeSp)

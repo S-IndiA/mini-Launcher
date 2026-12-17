@@ -59,6 +59,8 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -232,9 +234,12 @@ fun SettingsScreen(
     onToggleMinimalPinnedPackage: (String) -> Unit = {},
     onMoveMinimalPinnedApp: (Int, Int) -> Unit = { _, _ -> },
     onSetMinimalColumns: (Int) -> Unit = {},
+    onSetMinimalDrawerColumns: (Int) -> Unit = {},
     onSetMinimalHorizontalAlignFraction: (Float) -> Unit = {},
     onSetMinimalVerticalAlignFraction: (Float) -> Unit = {},
     onToggleMinimalTwoColumns: (Boolean) -> Unit = {},
+    onToggleMinimalUseRecentAppsWhenEmpty: (Boolean) -> Unit = {},
+    onToggleDockUseRecentAppsWhenEmpty: (Boolean) -> Unit = {},
     onSetMinimalLabelSizeSp: (Int) -> Unit = {},
     onToggleMinimalShowClock: (Boolean) -> Unit = {},
     onToggleMinimalShowDate: (Boolean) -> Unit = {},
@@ -861,6 +866,14 @@ fun SettingsScreen(
                             )
                         }
                         item {
+                            SettingToggleCard(
+                                title = "Show Recent Apps when empty",
+                                subtitle = "Display recently launched apps in Dock when no Dock favorites are pinned",
+                                checked = uiState.dockUseRecentAppsWhenEmpty,
+                                onCheckedChange = onToggleDockUseRecentAppsWhenEmpty
+                            )
+                        }
+                        item {
                             Surface(
                                 onClick = { onSubMenuChange(SettingsSubMenu.DOCK_APPS) },
                                 shape = RoundedCornerShape(12.dp),
@@ -990,6 +1003,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
+                            var layoutDropdownExpanded by remember { mutableStateOf(false) }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = resolveComponentContainerColor(),
@@ -998,50 +1012,92 @@ fun SettingsScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(text = "Drawer layout", style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         text = uiState.drawerStyle.subtitle,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        AppDrawerStyle.entries.chunked(2).forEach { rowStyles ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        Surface(
+                                            onClick = { layoutDropdownExpanded = true },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = PureBlack,
+                                            border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.55f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
                                             Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                rowStyles.forEach { style ->
-                                                    val selected = uiState.drawerStyle == style
-                                                    Surface(
-                                                        onClick = { onSelectDrawerStyle(style) },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = if (selected) AccentWhite else PureBlack,
-                                                        border = BorderStroke(1.dp, HairlineBorder),
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                        ) {
-                                                            LayoutModeIcon(
-                                                                style = style,
-                                                                tint = if (selected) PureBlack else AccentWhite,
-                                                                size = 16.dp
-                                                            )
+                                                LayoutModeIcon(
+                                                    style = uiState.drawerStyle,
+                                                    tint = AccentWhite,
+                                                    size = 18.dp
+                                                )
+                                                Text(
+                                                    text = uiState.drawerStyle.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = TextPrimary,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                                    contentDescription = "Choose drawer layout",
+                                                    tint = AccentWhite,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = layoutDropdownExpanded,
+                                            onDismissRequest = { layoutDropdownExpanded = false },
+                                            modifier = Modifier.background(SurfaceDark)
+                                        ) {
+                                            AppDrawerStyle.entries.forEach { style ->
+                                                val selected = uiState.drawerStyle == style
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Column {
                                                             Text(
                                                                 text = style.title,
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = if (selected) PureBlack else TextPrimary
+                                                                style = MaterialTheme.typography.bodyLarge,
+                                                                color = if (selected) AccentWhite else TextPrimary
+                                                            )
+                                                            Text(
+                                                                text = style.subtitle,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = TextMuted
                                                             )
                                                         }
+                                                    },
+                                                    leadingIcon = {
+                                                        LayoutModeIcon(
+                                                            style = style,
+                                                            tint = if (selected) AccentWhite else TextSecondary,
+                                                            size = 18.dp
+                                                        )
+                                                    },
+                                                    trailingIcon = if (selected) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Check,
+                                                                contentDescription = "Selected",
+                                                                tint = AccentWhite,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    } else null,
+                                                    onClick = {
+                                                        layoutDropdownExpanded = false
+                                                        onSelectDrawerStyle(style)
                                                     }
-                                                }
+                                                )
                                             }
                                         }
                                     }
@@ -1053,10 +1109,10 @@ fun SettingsScreen(
                             SubMenuCard(
                                 icon = Icons.Outlined.Tune,
                                 title = "Live App Drawer Spacing & Grid",
-                                subtitle = if (uiState.drawerStyle == AppDrawerStyle.VERTICAL_GRID) {
-                                    "${uiState.drawerGridCols} columns · Adjust columns, margins & clearance live"
-                                } else {
-                                    "${uiState.drawerGridRows}×${uiState.drawerGridCols} grid · Adjust columns, rows & margins live"
+                                subtitle = when (uiState.drawerStyle) {
+                                    AppDrawerStyle.MINIMAL -> "${uiState.effectiveMinimalDrawerColumnCount} column(s) · Adjust columns & margins live"
+                                    AppDrawerStyle.VERTICAL_GRID -> "${uiState.drawerGridCols} columns · Adjust columns, margins & clearance live"
+                                    else -> "${uiState.drawerGridRows}×${uiState.drawerGridCols} grid · Adjust columns, rows & margins live"
                                 },
                                 onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.APP_DRAWER) }
                             )
@@ -1221,6 +1277,56 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            AppDrawerStyle.MINIMAL -> {
+                                item { SectionHeader("MINIMAL DRAWER SETTINGS") }
+                                item {
+                                    val minCols = uiState.effectiveMinimalDrawerColumnCount
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = resolveComponentContainerColor(),
+                                        border = resolveComponentBorder()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Minimal drawer columns", style = MaterialTheme.typography.bodyLarge)
+                                                Text(
+                                                    text = "$minCols column${if (minCols == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = AccentWhite
+                                                )
+                                            }
+                                            Slider(
+                                                value = minCols.toFloat(),
+                                                onValueChange = { onSetMinimalDrawerColumns(it.roundToInt().coerceIn(1, 2)) },
+                                                valueRange = 1f..2f,
+                                                steps = 0,
+                                                colors = SliderDefaults.colors(
+                                                    thumbColor = AccentWhite,
+                                                    activeTrackColor = AccentWhite,
+                                                    inactiveTrackColor = HairlineBorder
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                                item {
+                                    SettingToggleCard(
+                                        title = "Fast scrollbar / A–Z index",
+                                        subtitle = "Show an A–Z index scrubber rail on the right edge of Minimal Drawer",
+                                        checked = uiState.verticalFastScrollbar,
+                                        onCheckedChange = onToggleVerticalFastScrollbar
+                                    )
+                                }
+                            }
                         }
 
                         if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
@@ -1247,11 +1353,12 @@ fun SettingsScreen(
                         } else {
                             item {
                                 val activeLabelStyle = uiState.labelStyleForDrawer()
+                                val isMinimalDrawer = uiState.drawerStyle == AppDrawerStyle.MINIMAL
                                 LabelSettingsCard(
                                     title = "${uiState.drawerStyle.title} labels",
                                     style = activeLabelStyle,
-                                    sizeRange = 10..18,
-                                    includeShowToggle = true,
+                                    sizeRange = if (isMinimalDrawer) 12..28 else 10..18,
+                                    includeShowToggle = !isMinimalDrawer,
                                     onUpdate = { transform ->
                                         onUpdateDrawerLabelStyle(uiState.drawerStyle, transform)
                                     }
@@ -1496,8 +1603,8 @@ fun SettingsScreen(
                         }
                         item {
                             SettingToggleCard(
-                                title = "Work First Mode (H & V)",
-                                subtitle = "Prioritize and display the Work Profile tab or folder first when opening Horizontal or Vertical drawer",
+                                title = "Work First Mode",
+                                subtitle = "Prioritize Work Profile tabs, folders, and categories first across all drawer layouts",
                                 checked = uiState.workFirstInHvMode,
                                 onCheckedChange = onToggleWorkFirstInHvMode
                             )
@@ -1800,27 +1907,50 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item { SectionHeader("LIVE ON-SURFACE PADDING EDITORS") }
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Home,
-                                title = "Home",
-                                subtitle = "Grid ${uiState.homeGridRows}×${uiState.homeGridCols} · Margins ${uiState.spacingConfig.home.horizontalMarginDp}×${uiState.spacingConfig.home.verticalMarginDp}dp · Tap to edit live",
-                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME) }
-                            )
-                        }
-                        item {
-                            SubMenuCard(
-                                icon = Icons.Outlined.Apps,
-                                title = "Dock",
-                                subtitle = "Bottom ${uiState.spacingConfig.home.dockBottomMarginDp}dp · Padding ${uiState.spacingConfig.home.dockHorizontalPaddingDp}×${uiState.spacingConfig.home.dockVerticalPaddingDp}dp · Tap to edit live",
-                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.DOCK) }
-                            )
+                        if (uiState.homeMode == HomeMode.MINIMAL_TEXT) {
+                            item {
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Home,
+                                    title = "Minimal Home · Apps Alignment",
+                                    subtitle = "${uiState.effectiveMinimalColumnCount} col(s) · Tap to edit Apps & Columns live",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_HOME) }
+                                )
+                            }
+                            item {
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Tune,
+                                    title = "Minimal Home · Clock Alignment",
+                                    subtitle = "Adjust Clock position separately · Tap to edit live",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_CLOCK) }
+                                )
+                            }
+                        } else {
+                            item {
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Home,
+                                    title = "Home",
+                                    subtitle = "Grid ${uiState.homeGridRows}×${uiState.homeGridCols} · Margins ${uiState.spacingConfig.home.horizontalMarginDp}×${uiState.spacingConfig.home.verticalMarginDp}dp · Tap to edit live",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.HOME) }
+                                )
+                            }
+                            item {
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Apps,
+                                    title = "Dock",
+                                    subtitle = "Bottom ${uiState.spacingConfig.home.dockBottomMarginDp}dp · Padding ${uiState.spacingConfig.home.dockHorizontalPaddingDp}×${uiState.spacingConfig.home.dockVerticalPaddingDp}dp · Tap to edit live",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.DOCK) }
+                                )
+                            }
                         }
                         item {
                             SubMenuCard(
                                 icon = Icons.Outlined.Widgets,
                                 title = "App Drawer",
-                                subtitle = "Columns ${uiState.drawerGridCols} · Margins ${uiState.spacingConfig.drawer.horizontalMarginDp}×${uiState.spacingConfig.drawer.verticalMarginDp}dp · Tap to edit live",
+                                subtitle = if (uiState.drawerStyle == AppDrawerStyle.MINIMAL) {
+                                    "${uiState.effectiveMinimalDrawerColumnCount} col(s) · Margins ${uiState.spacingConfig.drawer.horizontalMarginDp}×${uiState.spacingConfig.drawer.verticalMarginDp}dp · Tap to edit live"
+                                } else {
+                                    "Columns ${uiState.drawerGridCols} · Margins ${uiState.spacingConfig.drawer.horizontalMarginDp}×${uiState.spacingConfig.drawer.verticalMarginDp}dp · Tap to edit live"
+                                },
                                 onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.APP_DRAWER) }
                             )
                         }
@@ -1979,7 +2109,7 @@ fun SettingsScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("Same as other icons", style = MaterialTheme.typography.bodyMedium)
                                             Text(
-                                                text = "Match personal icon shape (${uiState.iconShape.title}) while keeping Work badge mask",
+                                                text = "Match personal icon shape (${uiState.iconShape.title}); keeps system work badge",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextMuted
                                             )
@@ -2286,142 +2416,57 @@ fun SettingsScreen(
                                 SubMenuCard(
                                     icon = Icons.Outlined.Edit,
                                     title = "Pinned Text Apps",
-                                    subtitle = "${uiState.minimalPinnedApps.size} / ${LauncherInputValidator.MAX_MINIMAL_PINNED_APPS} favorite apps · Tap to select & reorder",
+                                    subtitle = "${uiState.minimalPinnedApps.size} / ${LauncherInputValidator.MAX_MINIMAL_PINNED_APPS} favorite apps · Leave empty to keep screen clean",
                                     onClick = { onSubMenuChange(SettingsSubMenu.MINIMAL_APPS) }
                                 )
                             }
                             item {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = resolveComponentContainerColor(),
-                                    border = resolveComponentBorder()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        val colCount = uiState.effectiveMinimalColumnCount
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Column size", style = MaterialTheme.typography.bodyLarge)
-                                            Text(
-                                                text = "$colCount column${if (colCount == 1) "" else "s"}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = AccentWhite
-                                            )
-                                        }
-                                        Slider(
-                                            value = colCount.toFloat(),
-                                            onValueChange = { onSetMinimalColumns(it.roundToInt().coerceIn(1, 2)) },
-                                            valueRange = 1f..2f,
-                                            steps = 0,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = AccentWhite,
-                                                activeTrackColor = AccentWhite,
-                                                inactiveTrackColor = HairlineBorder
-                                            )
-                                        )
-
-                                        HorizontalDivider(color = HairlineBorder)
-                                        val hPct = (uiState.minimalHorizontalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
-                                        val hLabel = when {
-                                            hPct < 33 -> "Left ($hPct%)"
-                                            hPct <= 67 -> "Center ($hPct%)"
-                                            else -> "Right ($hPct%)"
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Horizontal alignment", style = MaterialTheme.typography.bodyLarge)
-                                                Text(hLabel, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                            }
-                                            TextButton(
-                                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_HOME) }
-                                            ) {
-                                                Text("Live GUI", color = AccentWhite)
-                                            }
-                                        }
-                                        Slider(
-                                            value = uiState.minimalHorizontalAlignFraction.coerceIn(0f, 1f),
-                                            onValueChange = { onSetMinimalHorizontalAlignFraction(it.coerceIn(0f, 1f)) },
-                                            valueRange = 0f..1f,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = AccentWhite,
-                                                activeTrackColor = AccentWhite,
-                                                inactiveTrackColor = HairlineBorder
-                                            )
-                                        )
-
-                                        HorizontalDivider(color = HairlineBorder)
-                                        val vPct = (uiState.minimalVerticalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
-                                        val vLabel = when {
-                                            vPct < 33 -> "Top ($vPct%)"
-                                            vPct <= 67 -> "Center ($vPct%)"
-                                            else -> "Bottom ($vPct%)"
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text("Vertical alignment", style = MaterialTheme.typography.bodyLarge)
-                                                Text(vLabel, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                            }
-                                            TextButton(
-                                                onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_HOME) }
-                                            ) {
-                                                Text("Live GUI", color = AccentWhite)
-                                            }
-                                        }
-                                        Slider(
-                                            value = uiState.minimalVerticalAlignFraction.coerceIn(0f, 1f),
-                                            onValueChange = { onSetMinimalVerticalAlignFraction(it.coerceIn(0f, 1f)) },
-                                            valueRange = 0f..1f,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = AccentWhite,
-                                                activeTrackColor = AccentWhite,
-                                                inactiveTrackColor = HairlineBorder
-                                            )
-                                        )
-
-                                        Surface(
-                                            onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_HOME) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = AccentWhite.copy(alpha = 0.14f),
-                                            border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.55f))
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Tune,
-                                                    contentDescription = null,
-                                                    tint = AccentWhite,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Adjust Live Alignment on Home Screen",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = AccentWhite
-                                                )
-                                            }
-                                        }
-                                    }
+                                SettingToggleCard(
+                                    title = "Show Recent Apps when empty",
+                                    subtitle = "Show recently launched apps only if Pinned Text Apps list is empty",
+                                    checked = uiState.minimalUseRecentAppsWhenEmpty,
+                                    onCheckedChange = onToggleMinimalUseRecentAppsWhenEmpty
+                                )
+                            }
+                            item {
+                                val hPct = (uiState.minimalHorizontalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                                val vPct = (uiState.minimalVerticalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                                val hLabel = when {
+                                    hPct < 33 -> "Left"
+                                    hPct <= 67 -> "Center"
+                                    else -> "Right"
                                 }
+                                val vLabel = when {
+                                    vPct < 33 -> "Top"
+                                    vPct <= 67 -> "Center"
+                                    else -> "Bottom"
+                                }
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Tune,
+                                    title = "Apps Alignment & Columns (Live GUI)",
+                                    subtitle = "${uiState.effectiveMinimalColumnCount} col(s) · $hLabel / $vLabel · Tap to edit live on Home",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_HOME) }
+                                )
+                            }
+                            item {
+                                val chPct = (uiState.minimalClockHorizontalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                                val cvPct = (uiState.minimalClockVerticalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                                val chLabel = when {
+                                    chPct < 33 -> "Left"
+                                    chPct <= 67 -> "Center"
+                                    else -> "Right"
+                                }
+                                val cvLabel = when {
+                                    cvPct <= 15 -> "Top"
+                                    cvPct <= 55 -> "Upper"
+                                    else -> "Bottom"
+                                }
+                                SubMenuCard(
+                                    icon = Icons.Outlined.Tune,
+                                    title = "Clock Alignment (Live GUI)",
+                                    subtitle = "$chLabel / $cvLabel · Separate from apps · Tap to edit live on Home",
+                                    onClick = { onOpenLiveSpacingEditor(SpacingEditorTarget.MINIMAL_CLOCK) }
+                                )
                             }
                             item {
                                 Surface(

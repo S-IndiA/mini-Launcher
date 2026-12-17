@@ -229,14 +229,15 @@ enum class AppDrawerStyle(
     HORIZONTAL_GRID("horizontal_grid", "Horizontal", "Paged alphabetical app grid"),
     VERTICAL_GRID("vertical_grid", "Vertical", "Continuous alphabetical app grid"),
     FOLDERS("folders", "Categories", "Smart and custom category folders"),
-    TAB("tab", "Tab Mode", "Vertical scroll-wheel category rail");
+    TAB("tab", "Tab Mode", "Vertical scroll-wheel category rail"),
+    MINIMAL("minimal", "Minimal Drawer", "Alphabetical A–Z text-only app list");
 
     val usesCategories: Boolean
         get() = this == FOLDERS || this == TAB
 
     companion object {
         fun fromId(id: String?): AppDrawerStyle = when (id?.lowercase()) {
-            "minimal", "minimal_text", "minimal_mode" -> VERTICAL_GRID
+            "minimal", "minimal_text", "minimal_mode" -> MINIMAL
             else -> entries.firstOrNull { it.id == id } ?: VERTICAL_GRID
         }
     }
@@ -432,7 +433,10 @@ data class LauncherStateData(
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
+    val minimalDrawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 18),
+    val minimalDrawerTwoColumns: Boolean = false,
     val showDock: Boolean = true,
+    val dockUseRecentAppsWhenEmpty: Boolean = false,
     val showRecentApps: Boolean = true,
     val recentAppPackages: List<String> = emptyList(),
     val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
@@ -477,6 +481,7 @@ data class LauncherStateData(
     val homeMode: HomeMode = HomeMode.STANDARD_GRID,
     val mainHomePageIndex: Int = 0,
     val minimalPinnedPackages: List<String> = emptyList(),
+    val minimalUseRecentAppsWhenEmpty: Boolean = false,
     val minimalShowClock: Boolean = true,
     val minimalShowDate: Boolean = true,
     val minimalShowWeather: Boolean = true,
@@ -485,6 +490,8 @@ data class LauncherStateData(
     val minimalAlignFromBottom: Boolean = false,
     val minimalHorizontalAlignFraction: Float = 0f,
     val minimalVerticalAlignFraction: Float = 0f,
+    val minimalClockHorizontalAlignFraction: Float = 0f,
+    val minimalClockVerticalAlignFraction: Float = 0f,
     val minimalLabelSizeSp: Int = 18,
     val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
     val minimalCustomTextColor: Long = 0xFFFFFFFFL,
@@ -517,6 +524,7 @@ data class LauncherStateData(
         AppDrawerStyle.VERTICAL_GRID -> verticalLabelStyle
         AppDrawerStyle.FOLDERS -> categoriesLabelStyle
         AppDrawerStyle.TAB -> tabLabelStyle
+        AppDrawerStyle.MINIMAL -> minimalDrawerLabelStyle
     }
 }
 
@@ -524,5 +532,6 @@ enum class SpacingEditorTarget {
     HOME,
     DOCK,
     APP_DRAWER,
-    MINIMAL_HOME
+    MINIMAL_HOME,
+    MINIMAL_CLOCK
 }

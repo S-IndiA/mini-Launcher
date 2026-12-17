@@ -39,6 +39,12 @@ object LauncherInputValidator {
         customColorArgb = sanitizeOpaqueColorArgb(style.customColorArgb, 0xFFFFFFFFL)
     )
 
+    fun clampMinimalDrawerLabelStyle(style: SectionLabelStyle): SectionLabelStyle = style.copy(
+        showLabels = true,
+        labelSizeSp = clampMinimalLabelSizeSp(style.labelSizeSp),
+        customColorArgb = sanitizeOpaqueColorArgb(style.customColorArgb, 0xFFFFFFFFL)
+    )
+
     fun clampFraction(value: Float): Float =
         if (value.isNaN() || value.isInfinite()) 0.5f else value.coerceIn(0f, 1f)
 

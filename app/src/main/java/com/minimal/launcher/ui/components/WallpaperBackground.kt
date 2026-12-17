@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -14,14 +15,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerBackgroundSource
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.ui.theme.LocalLauncherIsDark
@@ -301,6 +306,105 @@ fun DrawerBackgroundLayer(
                         .fillMaxSize()
                         .background(baseColor)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Renders the stationary App Drawer backdrop (custom image / solid color / monochrome /
+ * frosted / gradient / vignette) anchored behind both Home and Drawer animated layers so the
+ * wallpaper remains completely fixed while icons/surfaces transition over it.
+ */
+@Composable
+fun StationaryDrawerBackdropOverlay(
+    source: DrawerBackgroundSource,
+    solidColorArgb: Long,
+    drawerImageRevision: Int,
+    fallbackWallpaper: LauncherWallpaper,
+    fallbackWallpaperRevision: Int,
+    filter: DrawerBackgroundFilter,
+    filterIntensityPercent: Int,
+    filterCustomColorArgb: Long,
+    progress: Float
+) {
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    if (clampedProgress <= 0.002f) return
+    val filterIntensity = filterIntensityPercent.coerceIn(0, 100) / 100f
+    val hasActiveFilter = filter != DrawerBackgroundFilter.NONE && filterIntensity > 0.005f
+    if (source == DrawerBackgroundSource.SYSTEM_WALLPAPER && !hasActiveFilter) return
+
+    val filterCustomColor = Color(
+        LauncherInputValidator.sanitizeOpaqueColorArgb(filterCustomColorArgb, 0xFF141824L)
+    )
+    val monochromeStrength = if (filter == DrawerBackgroundFilter.MONOCHROME) filterIntensity else 0f
+    val frostedBlurDp = if (filter == DrawerBackgroundFilter.FROSTED_GLASS) 28f * filterIntensity else 0f
+    val drawBaseLayer = source != DrawerBackgroundSource.SYSTEM_WALLPAPER ||
+        filter == DrawerBackgroundFilter.MONOCHROME ||
+        (filter == DrawerBackgroundFilter.FROSTED_GLASS && fallbackWallpaper != LauncherWallpaper.SYSTEM)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = clampedProgress }
+    ) {
+        if (drawBaseLayer) {
+            DrawerBackgroundLayer(
+                source = source,
+                solidColorArgb = solidColorArgb,
+                drawerImageRevision = drawerImageRevision,
+                fallbackWallpaper = fallbackWallpaper,
+                fallbackWallpaperRevision = fallbackWallpaperRevision,
+                monochromeIntensity = monochromeStrength,
+                blurRadiusDp = frostedBlurDp
+            )
+        }
+        if (filterIntensity > 0.005f) {
+            when (filter) {
+                DrawerBackgroundFilter.NONE, DrawerBackgroundFilter.MONOCHROME -> Unit
+                DrawerBackgroundFilter.FROSTED_GLASS -> {
+                    val frostedAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        (0.14f + 0.34f * filterIntensity).coerceIn(0f, 0.72f)
+                    } else {
+                        (0.28f + 0.44f * filterIntensity).coerceIn(0f, 0.82f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(filterCustomColor.copy(alpha = frostedAlpha))
+                    )
+                }
+                DrawerBackgroundFilter.GRADIENT -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        filterCustomColor.copy(alpha = (0.82f * filterIntensity).coerceIn(0f, 0.88f)),
+                                        filterCustomColor.copy(alpha = (0.36f * filterIntensity).coerceIn(0f, 0.60f)),
+                                        Color.Black.copy(alpha = (0.58f * filterIntensity).coerceIn(0f, 0.75f))
+                                    )
+                                )
+                            )
+                    )
+                }
+                DrawerBackgroundFilter.VIGNETTE -> {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val maxRadius = maxOf(size.width, size.height).coerceAtLeast(1f) * 0.72f
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.48f to filterCustomColor.copy(alpha = (0.28f * filterIntensity).coerceIn(0f, 0.55f)),
+                                    1.0f to filterCustomColor.copy(alpha = (0.90f * filterIntensity).coerceIn(0f, 0.94f))
+                                ),
+                                center = Offset(size.width / 2f, size.height / 2f),
+                                radius = maxRadius
+                            )
+                        )
+                    }
+                }
             }
         }
     }

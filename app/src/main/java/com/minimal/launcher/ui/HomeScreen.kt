@@ -135,7 +135,6 @@ import com.minimal.launcher.ui.components.DragGhostPill
 import com.minimal.launcher.ui.components.FolderAddAppsButton
 import com.minimal.launcher.ui.components.FolderAddAppsDialog
 import com.minimal.launcher.ui.components.LauncherWallpaper
-import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.components.WallpaperPickerDialog
 import com.minimal.launcher.ui.theme.LocalAdaptiveLabelSpec
 import com.minimal.launcher.ui.theme.rememberHomeAdaptiveLabelSpec
@@ -1085,12 +1084,6 @@ fun HomeScreen(
                     else Modifier
                 )
         ) {
-            WallpaperBackground(
-                wallpaper = wallpaper,
-                revision = uiState.wallpaperRevision,
-                rawWallpaper = true
-            )
-
             if (uiState.homeMode == HomeMode.MINIMAL_TEXT) {
                 MinimalHomeContent(
                     uiState = uiState,

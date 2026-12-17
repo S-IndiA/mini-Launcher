@@ -47,6 +47,7 @@ object LauncherBackupManager {
             put("homeMode", s.homeMode.id)
             put("mainHomePageIndex", s.mainHomePageIndex)
             put("minimalPinnedPackages", JSONArray(s.minimalPinnedPackages))
+            put("minimalUseRecentAppsWhenEmpty", s.minimalUseRecentAppsWhenEmpty)
             put("minimalShowClock", s.minimalShowClock)
             put("minimalShowDate", s.minimalShowDate)
             put("minimalShowWeather", s.minimalShowWeather)
@@ -55,6 +56,8 @@ object LauncherBackupManager {
             put("minimalAlignFromBottom", s.minimalAlignFromBottom)
             put("minimalHorizontalAlignFraction", s.minimalHorizontalAlignFraction.toDouble())
             put("minimalVerticalAlignFraction", s.minimalVerticalAlignFraction.toDouble())
+            put("minimalClockHorizontalAlignFraction", s.minimalClockHorizontalAlignFraction.toDouble())
+            put("minimalClockVerticalAlignFraction", s.minimalClockVerticalAlignFraction.toDouble())
             put("minimalLabelSizeSp", s.minimalLabelSizeSp)
             put("minimalTextColorMode", s.minimalTextColorMode.id)
             put("minimalCustomTextColor", s.minimalCustomTextColor)
@@ -82,7 +85,10 @@ object LauncherBackupManager {
             put("categoriesLabelStyle", LauncherStorage.serializeLabelStyleObj(s.categoriesLabelStyle))
             put("categoryAppsLabelStyle", LauncherStorage.serializeLabelStyleObj(s.categoryAppsLabelStyle))
             put("tabLabelStyle", LauncherStorage.serializeLabelStyleObj(s.tabLabelStyle))
+            put("minimalDrawerLabelStyle", LauncherStorage.serializeMinimalDrawerLabelStyleObj(s.minimalDrawerLabelStyle))
+            put("minimalDrawerTwoColumns", s.minimalDrawerTwoColumns)
             put("showDock", s.showDock)
+            put("dockUseRecentAppsWhenEmpty", s.dockUseRecentAppsWhenEmpty)
             put("showRecentApps", s.showRecentApps)
             put("recentAppPackages", JSONArray(s.recentAppPackages))
             put("drawerTransitionStyle", s.drawerTransitionStyle.id)
@@ -379,6 +385,15 @@ object LauncherBackupManager {
         val transparency = root.optInt("drawerTransparencyPercent", 20).coerceIn(0, 100)
         val drawerStyle = AppDrawerStyle.fromId(LauncherStorage.optNullableString(root, "drawerStyle"))
         val workProfileMode = WorkProfileDisplayMode.fromId(LauncherStorage.optNullableString(root, "workProfileMode"))
+        val resolvedMinimalH = if (root.has("minimalHorizontalAlignFraction")) {
+            root.optDouble("minimalHorizontalAlignFraction", 0.0).toFloat()
+        } else {
+            when (MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign"))) {
+                MinimalHorizontalAlign.LEFT -> 0f
+                MinimalHorizontalAlign.CENTER -> 0.5f
+                MinimalHorizontalAlign.RIGHT -> 1f
+            }
+        }
 
         val stateData = LauncherStorage.sanitizeState(
             LauncherStateData(
@@ -422,7 +437,10 @@ object LauncherBackupManager {
                 categoriesLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("categoriesLabelStyle")),
                 categoryAppsLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("categoryAppsLabelStyle")),
                 tabLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("tabLabelStyle")),
+                minimalDrawerLabelStyle = LauncherStorage.parseMinimalDrawerLabelStyleObj(root.optJSONObject("minimalDrawerLabelStyle")),
+                minimalDrawerTwoColumns = root.optBoolean("minimalDrawerTwoColumns", false),
                 showDock = root.optBoolean("showDock", true),
+                dockUseRecentAppsWhenEmpty = root.optBoolean("dockUseRecentAppsWhenEmpty", false),
                 showRecentApps = root.optBoolean("showRecentApps", true),
                 recentAppPackages = readStringList(root.optJSONArray("recentAppPackages")),
                 drawerTransitionStyle = DrawerTransitionStyle.fromId(LauncherStorage.optNullableString(root, "drawerTransitionStyle")),
@@ -473,25 +491,28 @@ object LauncherBackupManager {
                 },
                 mainHomePageIndex = root.optInt("mainHomePageIndex", 0),
                 minimalPinnedPackages = readStringList(root.optJSONArray("minimalPinnedPackages")),
+                minimalUseRecentAppsWhenEmpty = root.optBoolean("minimalUseRecentAppsWhenEmpty", false),
                 minimalShowClock = root.optBoolean("minimalShowClock", true),
                 minimalShowDate = root.optBoolean("minimalShowDate", true),
                 minimalShowWeather = root.optBoolean("minimalShowWeather", true),
                 minimalTwoColumns = root.optBoolean("minimalTwoColumns", false),
                 minimalHorizontalAlign = MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign")),
                 minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
-                minimalHorizontalAlignFraction = if (root.has("minimalHorizontalAlignFraction")) {
-                    root.optDouble("minimalHorizontalAlignFraction", 0.0).toFloat()
-                } else {
-                    when (MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign"))) {
-                        MinimalHorizontalAlign.LEFT -> 0f
-                        MinimalHorizontalAlign.CENTER -> 0.5f
-                        MinimalHorizontalAlign.RIGHT -> 1f
-                    }
-                },
+                minimalHorizontalAlignFraction = resolvedMinimalH,
                 minimalVerticalAlignFraction = if (root.has("minimalVerticalAlignFraction")) {
                     root.optDouble("minimalVerticalAlignFraction", 0.0).toFloat()
                 } else {
                     if (root.optBoolean("minimalAlignFromBottom", false)) 1f else 0f
+                },
+                minimalClockHorizontalAlignFraction = if (root.has("minimalClockHorizontalAlignFraction")) {
+                    root.optDouble("minimalClockHorizontalAlignFraction", 0.0).toFloat()
+                } else {
+                    resolvedMinimalH
+                },
+                minimalClockVerticalAlignFraction = if (root.has("minimalClockVerticalAlignFraction")) {
+                    root.optDouble("minimalClockVerticalAlignFraction", 0.0).toFloat()
+                } else {
+                    0f
                 },
                 minimalLabelSizeSp = root.optInt("minimalLabelSizeSp", 18),
                 minimalTextColorMode = MinimalTextColorMode.fromId(LauncherStorage.optNullableString(root, "minimalTextColorMode")),

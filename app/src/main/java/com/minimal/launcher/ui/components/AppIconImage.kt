@@ -6,7 +6,6 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.LruCache
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,8 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.minimal.launcher.data.AppIconShape
-import com.minimal.launcher.ui.theme.AccentWhite
-import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextSecondary
 
@@ -191,27 +185,6 @@ fun AppIconImage(
                 shape = clipShape,
                 modifier = Modifier.fillMaxSize()
             )
-        }
-
-        if (isWorkApp && size >= 24.dp) {
-            val badgeSize = (size * 0.34f).coerceIn(13.dp, 20.dp)
-            Surface(
-                shape = CircleShape,
-                color = PureBlack.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.78f)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(badgeSize)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.WorkOutline,
-                        contentDescription = "Work app",
-                        tint = AccentWhite,
-                        modifier = Modifier.size(badgeSize * 0.62f)
-                    )
-                }
-            }
         }
     }
 }

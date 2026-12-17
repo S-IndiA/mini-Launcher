@@ -294,11 +294,12 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `AppDrawerStyle fromId maps all four styles and falls back to VERTICAL_GRID`() {
+    fun `AppDrawerStyle fromId maps all five styles and falls back to VERTICAL_GRID`() {
         assertEquals(AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.fromId("horizontal_grid"))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("vertical_grid"))
         assertEquals(AppDrawerStyle.FOLDERS, AppDrawerStyle.fromId("folders"))
         assertEquals(AppDrawerStyle.TAB, AppDrawerStyle.fromId("tab"))
+        assertEquals(AppDrawerStyle.MINIMAL, AppDrawerStyle.fromId("minimal"))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId(null))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("unknown"))
     }
@@ -556,7 +557,8 @@ class LauncherUiStateTest {
         assertFalse(tabsOff.effectiveBottomAlignedApps)
         assertFalse(horizontal.effectiveBottomAlignedApps)
         assertFalse(vertical.effectiveBottomAlignedApps)
-        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("minimal"))
+        assertFalse(baseState.copy(drawerStyle = AppDrawerStyle.MINIMAL).effectiveBottomAlignedApps)
+        assertEquals(AppDrawerStyle.MINIMAL, AppDrawerStyle.fromId("minimal"))
     }
 
     @Test
@@ -651,5 +653,47 @@ class LauncherUiStateTest {
         assertEquals(AppIconShape.CIRCLE, matched.effectiveWorkIconShape)
         assertEquals(2, state.effectiveMinimalColumnCount)
         assertEquals(1, state.copy(minimalTwoColumns = false).effectiveMinimalColumnCount)
+    }
+
+    @Test
+    fun `empty pinned apps and dock stay empty unless optional recent fallback is enabled`() {
+        val cleanState = baseState.copy(
+            minimalPinnedPackages = emptyList(),
+            dockPackages = emptyList(),
+            recentAppPackages = listOf(newApp.packageName, shopApp.packageName),
+            minimalUseRecentAppsWhenEmpty = false,
+            dockUseRecentAppsWhenEmpty = false
+        )
+        assertEquals(emptyList<InstalledApp>(), cleanState.minimalPinnedApps)
+        assertEquals(emptyList<InstalledApp>(), cleanState.dockApps)
+
+        val recentFallback = cleanState.copy(
+            minimalUseRecentAppsWhenEmpty = true,
+            dockUseRecentAppsWhenEmpty = true
+        )
+        assertEquals(listOf(newApp, shopApp), recentFallback.minimalPinnedApps)
+        assertEquals(listOf(newApp, shopApp), recentFallback.dockApps)
+    }
+
+    @Test
+    fun `work first prioritizes work container across categories tabs and minimal drawer columns`() {
+        val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
+        val categories = DefaultCategories.initial + AppCategory("work", "Work", "Work apps")
+        val state = baseState.copy(
+            categories = categories,
+            installedApps = listOf(bankApp, shopApp, newApp, workApp),
+            assignments = mapOf(
+                workApp.packageName to "work",
+                bankApp.packageName to "banking",
+                shopApp.packageName to "shopping"
+            ),
+            workFirstInHvMode = true,
+            minimalDrawerTwoColumns = true,
+            minimalDrawerLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 22)
+        )
+        assertEquals("work", state.orderedCategoriesForFoldersMode().first().id)
+        assertEquals("work", state.tabCategoryGroups().first().category.id)
+        assertEquals(2, state.effectiveMinimalDrawerColumnCount)
+        assertEquals(22, state.copy(drawerStyle = AppDrawerStyle.MINIMAL).labelStyleForDrawer().labelSizeSp)
     }
 }

@@ -1,6 +1,7 @@
 package com.minimal.launcher
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -8,6 +9,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.service.quicksettings.TileService
 import android.widget.Toast
 import kotlin.system.exitProcess
 import androidx.activity.ComponentActivity
@@ -232,9 +234,12 @@ class SettingsActivity : ComponentActivity() {
                         onToggleMinimalPinnedPackage = controller::toggleMinimalPinnedPackage,
                         onMoveMinimalPinnedApp = controller::moveMinimalPinnedApp,
                         onSetMinimalColumns = controller::setMinimalColumns,
+                        onSetMinimalDrawerColumns = controller::setMinimalDrawerColumns,
                         onSetMinimalHorizontalAlignFraction = controller::setMinimalHorizontalAlignFraction,
                         onSetMinimalVerticalAlignFraction = controller::setMinimalVerticalAlignFraction,
                         onToggleMinimalTwoColumns = controller::setMinimalTwoColumns,
+                        onToggleMinimalUseRecentAppsWhenEmpty = controller::setMinimalUseRecentAppsWhenEmpty,
+                        onToggleDockUseRecentAppsWhenEmpty = controller::setDockUseRecentAppsWhenEmpty,
                         onSetMinimalLabelSizeSp = controller::setMinimalLabelSizeSp,
                         onToggleMinimalShowClock = controller::setMinimalShowClock,
                         onToggleMinimalShowDate = controller::setMinimalShowDate,
@@ -386,6 +391,18 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+            val tileComponent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME)
+            }
+            if (tileComponent == null || tileComponent.className == com.minimal.launcher.caffeine.CaffeineTileService::class.java.name) {
+                controller.setActiveSettingsSubMenu(SettingsSubMenu.MISCELLANEOUS)
+            }
+            return
+        }
         val requestedSection = intent?.getStringExtra(EXTRA_SETTINGS_SECTION)
         if (requestedSection == SECTION_HOME_SCREEN) {
             controller.setActiveSettingsSubMenu(SettingsSubMenu.HOME_SCREEN)
