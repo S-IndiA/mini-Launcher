@@ -393,12 +393,14 @@ class LauncherUiStateTest {
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.fromId("unknown_section"))
         assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.fromId("app_drawer"))
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.fromId("appearance"))
+        assertEquals(SettingsSubMenu.LOOK_AND_FEEL, SettingsSubMenu.fromId("icon_pack"))
         assertEquals(SettingsSubMenu.SYSTEM_UPDATES, SettingsSubMenu.fromId("gestures_system"))
 
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.WALLPAPER.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.THEME.parentMenu())
-        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.ICON_PACK.parentMenu())
+        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.LOOK_AND_FEEL.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.SPACING.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.MISCELLANEOUS.parentMenu())
         assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.DOCK.parentMenu())
         assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.MINIMAL_APPS.parentMenu())
         assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.CATEGORY_ORDER.parentMenu())
@@ -628,5 +630,26 @@ class LauncherUiStateTest {
         assertEquals(listOf(bankApp, shopApp), minimalHomeState.minimalPinnedApps)
         assertEquals(2, minimalHomeState.effectiveMainHomePageIndex)
         assertEquals(listOf(shopApp, bankApp), minimalHomeState.pinnedApps)
+    }
+
+    @Test
+    fun `category labels, in-category app labels, work icon shape, and minimal columns resolve independently`() {
+        val state = baseState.copy(
+            categoriesLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 12),
+            categoryAppsLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 15),
+            iconShape = AppIconShape.CIRCLE,
+            workIconShape = AppIconShape.TEARDROP,
+            workIconShapeSameAsPersonal = false,
+            minimalTwoColumns = true
+        )
+        assertFalse(state.categoriesLabelStyle.showLabels)
+        assertTrue(state.categoryAppsLabelStyle.showLabels)
+        assertEquals(15, state.categoryAppsLabelStyle.labelSizeSp)
+        assertEquals(AppIconShape.TEARDROP, state.effectiveWorkIconShape)
+
+        val matched = state.copy(workIconShapeSameAsPersonal = true)
+        assertEquals(AppIconShape.CIRCLE, matched.effectiveWorkIconShape)
+        assertEquals(2, state.effectiveMinimalColumnCount)
+        assertEquals(1, state.copy(minimalTwoColumns = false).effectiveMinimalColumnCount)
     }
 }

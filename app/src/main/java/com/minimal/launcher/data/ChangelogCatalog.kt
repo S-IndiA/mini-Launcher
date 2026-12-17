@@ -13,6 +13,17 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 48,
+            versionName = "0.0.48-beta",
+            highlights = listOf(
+                "Grouped Minimal Home layout controls (1–2 Column slider, Horizontal & Vertical alignment sliders with live real-time Home Screen GUI preview, and 15 pinned apps limit).",
+                "Unified Home Edit Mode: Minimal Mode long-press opens the same zoomed-out Wallpaper / Widgets / Settings GUI, removed Done/Options pills and quick-settings toggles, and tapping empty space exits Edit Mode across both modes.",
+                "Replaced the Settings Main Home Page setter with a clean Home icon directly on top of each zoomed-out Edit Mode page.",
+                "Added Caffeine Mode (display keep-awake service, Android Quick Settings tile, timeout options, and one-tap tile installer) inside a separate Miscellaneous settings menu.",
+                "Separated Category folder labels from In-Category app labels so both toggle independently, moved icon shape settings into Look & Feel with a dedicated Work Folder icon shape (and a Same-as-other-icons toggle that keeps the Work badge mask), and removed Monet icon customization while preserving Third-Party Icon Packs."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 47,
             versionName = "0.0.47-beta",
             highlights = listOf(

@@ -22,6 +22,7 @@ import com.minimal.launcher.data.PageIndicatorStyle
 import com.minimal.launcher.data.SectionLabelStyle
 import com.minimal.launcher.data.TabRailAlignment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -159,6 +160,12 @@ class LauncherStorageSchemaTest {
             hiddenPackages = emptySet(),
             homeLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 0, colorMode = MinimalTextColorMode.CUSTOM, customColorArgb = 0x00445566L),
             horizontalLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 99),
+            categoriesLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 12),
+            categoryAppsLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 14),
+            workIconShape = AppIconShape.TEARDROP,
+            workIconShapeSameAsPersonal = true,
+            minimalHorizontalAlignFraction = 2.0f,
+            minimalVerticalAlignFraction = -1.0f,
             drawerBackgroundSource = DrawerBackgroundSource.SOLID_COLOR,
             drawerBackgroundColor = 0x00112233L,
             minimalLabelSizeSp = 200,
@@ -194,6 +201,13 @@ class LauncherStorageSchemaTest {
         assertEquals(10, clean.homeLabelStyle.labelSizeSp)
         assertEquals(0xFF445566L, clean.homeLabelStyle.customColorArgb)
         assertEquals(18, clean.horizontalLabelStyle.labelSizeSp)
+        assertFalse(clean.categoriesLabelStyle.showLabels)
+        assertTrue(clean.categoryAppsLabelStyle.showLabels)
+        assertEquals(14, clean.categoryAppsLabelStyle.labelSizeSp)
+        assertEquals(AppIconShape.TEARDROP, clean.workIconShape)
+        assertTrue(clean.workIconShapeSameAsPersonal)
+        assertEquals(1f, clean.minimalHorizontalAlignFraction, 0.0001f)
+        assertEquals(0f, clean.minimalVerticalAlignFraction, 0.0001f)
         assertEquals(DrawerBackgroundSource.SOLID_COLOR, clean.drawerBackgroundSource)
         assertEquals(0xFF112233L, clean.drawerBackgroundColor)
         assertEquals(28, clean.minimalLabelSizeSp)

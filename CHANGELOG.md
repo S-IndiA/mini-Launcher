@@ -2,6 +2,13 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.48-beta] - 2026-12-18
+- Grouped **Minimal Home Screen** controls (`1–2` Column slider, continuous **Horizontal** & **Vertical** alignment sliders with an interactive real-time GUI editor directly on the Home Screen, and a `15` pinned apps limit).
+- Unified Home Edit Mode interactions: long-pressing in **Minimal Mode** zooms out and displays the same **Wallpaper / Widgets / Settings** bottom GUI bar as Standard Grid, removed top **Done** / **Options** buttons and quick-settings toggles, and made tapping empty space exit Edit Mode across both modes.
+- Removed the **Main Home Page** toggle setter from Settings; tapping the **Home icon** at the top of the zoomed-out Edit Mode page sets the main home page.
+- Added **Caffeine Mode** (foreground keep-awake service, Android System Quick Settings tile, configurable duration, and one-tap tile installer) under a separate **Miscellaneous** settings menu.
+- Separated **Category folder labels** from **In-Category app labels** so neither overrides the other, moved all icon shape controls into **Look & Feel**, added a dedicated **Work Folder App Icon Shape** (with a **Same as other icons** toggle that retains the Work badge mask overlay), and removed Monet icon customization while preserving third-party icon pack support.
+
 ## [v0.0.47-beta] - 2026-12-18
 - Removed the uncategorized "Organize" banner/button and prompt dialog from the App Drawer.
 - Fixed an unbounded-column icon collapse bug across Categories, Folders, Grids, Recent Apps, and Dock cells so app icons remain always visible when app labels are enabled, and added synced **Hide app labels** switches in **Categories Mode Settings** and **Categories & Apps**.

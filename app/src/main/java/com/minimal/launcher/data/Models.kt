@@ -430,6 +430,7 @@ data class LauncherStateData(
     val horizontalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val verticalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
+    val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val showDock: Boolean = true,
     val showRecentApps: Boolean = true,
@@ -482,6 +483,8 @@ data class LauncherStateData(
     val minimalTwoColumns: Boolean = false,
     val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
     val minimalAlignFromBottom: Boolean = false,
+    val minimalHorizontalAlignFraction: Float = 0f,
+    val minimalVerticalAlignFraction: Float = 0f,
     val minimalLabelSizeSp: Int = 18,
     val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
     val minimalCustomTextColor: Long = 0xFFFFFFFFL,
@@ -489,6 +492,8 @@ data class LauncherStateData(
     val drawerFilterIntensityPercent: Int = 60,
     val drawerFilterCustomColor: Long = 0xFF141824L,
     val iconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val workIconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val workIconShapeSameAsPersonal: Boolean = false,
     val useThemedIcons: Boolean = false,
     val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     val enableBlurBehindOverlays: Boolean = true,
@@ -518,5 +523,6 @@ data class LauncherStateData(
 enum class SpacingEditorTarget {
     HOME,
     DOCK,
-    APP_DRAWER
+    APP_DRAWER,
+    MINIMAL_HOME
 }

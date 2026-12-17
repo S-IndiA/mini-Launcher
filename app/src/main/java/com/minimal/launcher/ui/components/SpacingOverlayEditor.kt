@@ -80,8 +80,15 @@ fun SpacingOverlayEditor(
     homeGridRows: Int = 5,
     drawerGridCols: Int = 4,
     drawerGridRows: Int = 6,
+    minimalColumns: Int = 1,
+    minimalHorizontalAlignFraction: Float = 0f,
+    minimalVerticalAlignFraction: Float = 0f,
     onSetHomeGridDimensions: (Int, Int) -> Unit = { _, _ -> },
     onSetDrawerGridDimensions: (Int, Int) -> Unit = { _, _ -> },
+    onSetMinimalColumns: (Int) -> Unit = {},
+    onSetMinimalHorizontalAlignFraction: (Float) -> Unit = {},
+    onSetMinimalVerticalAlignFraction: (Float) -> Unit = {},
+    onResetMinimalAlignment: () -> Unit = {},
     onUpdateHomeSpacing: ((HomeSpacingConfig) -> HomeSpacingConfig) -> Unit,
     onResetHomeSpacing: () -> Unit,
     onUpdateFolderSpacing: ((FolderSpacingConfig) -> FolderSpacingConfig) -> Unit,
@@ -90,8 +97,13 @@ fun SpacingOverlayEditor(
     onResetDrawerSpacing: () -> Unit,
     onClose: () -> Unit
 ) {
-    // Dock editor defaults to top placement so the live Dock and search pill at bottom stay unobstructed.
-    var dockPanelAtTop by remember(target) { mutableStateOf(target == SpacingEditorTarget.DOCK) }
+    // Dock / bottom-anchored Minimal Home panel starts at top so the edited surface remains visible.
+    var dockPanelAtTop by remember(target) {
+        mutableStateOf(
+            target == SpacingEditorTarget.DOCK ||
+                (target == SpacingEditorTarget.MINIMAL_HOME && minimalVerticalAlignFraction >= 0.55f)
+        )
+    }
     var activeSectionIndex by remember(target) { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
@@ -100,6 +112,7 @@ fun SpacingOverlayEditor(
             SpacingEditorTarget.HOME -> listOf("Home Grid", "Folders")
             SpacingEditorTarget.DOCK -> listOf("Dock Padding & Margins")
             SpacingEditorTarget.APP_DRAWER -> listOf("App Drawer", "Folders")
+            SpacingEditorTarget.MINIMAL_HOME -> listOf("Minimal Layout & Alignment")
         }
     }
     val safeSectionIdx = activeSectionIndex.coerceIn(0, sections.lastIndex)
@@ -180,6 +193,7 @@ fun SpacingOverlayEditor(
                                 SpacingEditorTarget.HOME -> "Live Padding · Home"
                                 SpacingEditorTarget.DOCK -> "Live Padding · Dock"
                                 SpacingEditorTarget.APP_DRAWER -> "Live Padding · App Drawer"
+                                SpacingEditorTarget.MINIMAL_HOME -> "Live Alignment · Minimal Home"
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary
@@ -204,6 +218,7 @@ fun SpacingOverlayEditor(
                     IconButton(
                         onClick = {
                             when {
+                                target == SpacingEditorTarget.MINIMAL_HOME -> onResetMinimalAlignment()
                                 target == SpacingEditorTarget.DOCK -> onResetHomeSpacing()
                                 target == SpacingEditorTarget.HOME && safeSectionIdx == 0 -> onResetHomeSpacing()
                                 target == SpacingEditorTarget.APP_DRAWER && safeSectionIdx == 0 -> onResetDrawerSpacing()
@@ -356,6 +371,40 @@ fun SpacingOverlayEditor(
                             )
                         }
 
+                        target == SpacingEditorTarget.MINIMAL_HOME -> {
+                            LiveSpacingSlider(
+                                label = "Column size",
+                                value = minimalColumns.coerceIn(1, 2),
+                                range = 1..2,
+                                unitSuffix = if (minimalColumns >= 2) " cols" else " col",
+                                onChange = onSetMinimalColumns
+                            )
+                            val hPct = (minimalHorizontalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                            val hDesc = when {
+                                hPct < 33 -> "Left ($hPct%)"
+                                hPct <= 67 -> "Center ($hPct%)"
+                                else -> "Right ($hPct%)"
+                            }
+                            LiveFractionSlider(
+                                label = "Horizontal alignment",
+                                valueText = hDesc,
+                                fraction = minimalHorizontalAlignFraction,
+                                onChange = onSetMinimalHorizontalAlignFraction
+                            )
+                            val vPct = (minimalVerticalAlignFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                            val vDesc = when {
+                                vPct < 33 -> "Top ($vPct%)"
+                                vPct <= 67 -> "Center ($vPct%)"
+                                else -> "Bottom ($vPct%)"
+                            }
+                            LiveFractionSlider(
+                                label = "Vertical alignment",
+                                valueText = vDesc,
+                                fraction = minimalVerticalAlignFraction,
+                                onChange = onSetMinimalVerticalAlignFraction
+                            )
+                        }
+
                         else -> {
                             LiveSpacingSlider(
                                 label = "Folder internal grid gap",
@@ -405,6 +454,37 @@ private fun LiveSpacingSlider(
             value = value.coerceIn(range.first, range.last).toFloat(),
             onValueChange = { onChange(it.roundToInt().coerceIn(range.first, range.last)) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = if ((range.last - range.first) == 1) 0 else (range.last - range.first - 1).coerceAtMost(8),
+            colors = SliderDefaults.colors(
+                thumbColor = AccentWhite,
+                activeTrackColor = AccentWhite,
+                inactiveTrackColor = HairlineBorder
+            )
+        )
+    }
+}
+
+@Composable
+private fun LiveFractionSlider(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    onChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+            Text(text = valueText, style = MaterialTheme.typography.labelSmall, color = AccentWhite)
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Slider(
+            value = fraction.coerceIn(0f, 1f),
+            onValueChange = { onChange(it.coerceIn(0f, 1f)) },
+            valueRange = 0f..1f,
             colors = SliderDefaults.colors(
                 thumbColor = AccentWhite,
                 activeTrackColor = AccentWhite,

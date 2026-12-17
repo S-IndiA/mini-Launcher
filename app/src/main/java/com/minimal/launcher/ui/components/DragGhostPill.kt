@@ -58,7 +58,8 @@ fun DragGhostPill(
                                 drawable = ghostApp.icon,
                                 contentDescription = ghostApp.label,
                                 size = 30.dp,
-                                cacheKey = ghostApp.packageName
+                                cacheKey = ghostApp.packageName,
+                                isWorkApp = ghostApp.isWorkProfile
                             )
                         }
                     }

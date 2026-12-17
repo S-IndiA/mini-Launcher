@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import com.minimal.launcher.caffeine.CaffeineController
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -259,6 +260,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(uiState.caffeineEnabled) {
+                CaffeineController.applyWindowKeepScreenOn(this@MainActivity, uiState.caffeineEnabled)
+            }
+
             LaunchedEffect(uiState.setupCompleted) {
                 nowPlayingController.setEnabled(
                     NowPlayingListenerService.isPermissionGranted(this@MainActivity)
@@ -340,6 +345,13 @@ class MainActivity : ComponentActivity() {
                                     currentRoute = LauncherRoute.HOME
                                     drawerAnimatable.snapTo(0f)
                                 }
+                                SpacingEditorTarget.MINIMAL_HOME -> {
+                                    if (uiState.homeMode != HomeMode.MINIMAL_TEXT) {
+                                        viewModel.setHomeMode(HomeMode.MINIMAL_TEXT)
+                                    }
+                                    currentRoute = LauncherRoute.HOME
+                                    drawerAnimatable.snapTo(0f)
+                                }
                                 SpacingEditorTarget.APP_DRAWER -> {
                                     currentRoute = LauncherRoute.DRAWER
                                     drawerAnimatable.snapTo(1f)
@@ -352,11 +364,9 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
-                        mode = uiState.iconPackMode,
-                        tonePercent = uiState.iconPackTonePercent,
-                        useMaterialYou = uiState.iconPackUseMaterialYou,
                         iconShape = uiState.iconShape,
-                        useThemedIcons = uiState.useThemedIcons
+                        workIconShape = uiState.workIconShape,
+                        workIconShapeSameAsPersonal = uiState.workIconShapeSameAsPersonal
                     )
                 ) {
 
@@ -800,7 +810,8 @@ class MainActivity : ComponentActivity() {
                                                 drawable = app.icon,
                                                 contentDescription = app.label,
                                                 size = lerpedIconDp.coerceAtMost(morphHeightDp - 12.dp).coerceAtLeast(24.dp),
-                                                cacheKey = app.packageName
+                                                cacheKey = app.packageName,
+                                                isWorkApp = app.isWorkProfile
                                             )
                                         }
                                     }
@@ -817,8 +828,15 @@ class MainActivity : ComponentActivity() {
                                 homeGridRows = uiState.homeGridRows,
                                 drawerGridCols = uiState.drawerGridCols,
                                 drawerGridRows = uiState.drawerGridRows,
+                                minimalColumns = uiState.effectiveMinimalColumnCount,
+                                minimalHorizontalAlignFraction = uiState.minimalHorizontalAlignFraction,
+                                minimalVerticalAlignFraction = uiState.minimalVerticalAlignFraction,
                                 onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
                                 onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
+                                onSetMinimalColumns = viewModel::setMinimalColumns,
+                                onSetMinimalHorizontalAlignFraction = viewModel::setMinimalHorizontalAlignFraction,
+                                onSetMinimalVerticalAlignFraction = viewModel::setMinimalVerticalAlignFraction,
+                                onResetMinimalAlignment = viewModel::resetMinimalLayoutAlignment,
                                 onUpdateHomeSpacing = viewModel::updateHomeSpacing,
                                 onResetHomeSpacing = viewModel::resetHomeSpacing,
                                 onUpdateFolderSpacing = viewModel::updateFolderSpacing,

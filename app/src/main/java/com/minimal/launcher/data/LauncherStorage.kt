@@ -349,6 +349,7 @@ class LauncherStorage(context: Context) {
                 horizontalLabelStyle = LauncherInputValidator.clampLabelStyle(state.horizontalLabelStyle),
                 verticalLabelStyle = LauncherInputValidator.clampLabelStyle(state.verticalLabelStyle),
                 categoriesLabelStyle = LauncherInputValidator.clampLabelStyle(state.categoriesLabelStyle),
+                categoryAppsLabelStyle = LauncherInputValidator.clampLabelStyle(state.categoryAppsLabelStyle),
                 tabLabelStyle = LauncherInputValidator.clampLabelStyle(state.tabLabelStyle),
                 recentAppPackages = state.recentAppPackages.filter { LauncherInputValidator.isSafePackageIdentifier(it) }.distinct().take(16),
                 homePageCount = clampedPages,
@@ -357,6 +358,8 @@ class LauncherStorage(context: Context) {
                     .filter { LauncherInputValidator.isSafePackageIdentifier(it) }
                     .distinct()
                     .take(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS),
+                minimalHorizontalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalHorizontalAlignFraction, 0f),
+                minimalVerticalAlignFraction = LauncherInputValidator.clampAlignFraction(state.minimalVerticalAlignFraction, 0f),
                 minimalLabelSizeSp = LauncherInputValidator.clampMinimalLabelSizeSp(state.minimalLabelSizeSp),
                 minimalCustomTextColor = LauncherInputValidator.sanitizeOpaqueColorArgb(
                     state.minimalCustomTextColor,
@@ -424,6 +427,7 @@ class LauncherStorage(context: Context) {
                 put("horizontalLabelStyle", serializeLabelStyleObj(s.horizontalLabelStyle))
                 put("verticalLabelStyle", serializeLabelStyleObj(s.verticalLabelStyle))
                 put("categoriesLabelStyle", serializeLabelStyleObj(s.categoriesLabelStyle))
+                put("categoryAppsLabelStyle", serializeLabelStyleObj(s.categoryAppsLabelStyle))
                 put("tabLabelStyle", serializeLabelStyleObj(s.tabLabelStyle))
                 put("showDock", s.showDock)
                 put("showRecentApps", s.showRecentApps)
@@ -475,6 +479,8 @@ class LauncherStorage(context: Context) {
                 put("minimalTwoColumns", s.minimalTwoColumns)
                 put("minimalHorizontalAlign", s.minimalHorizontalAlign.id)
                 put("minimalAlignFromBottom", s.minimalAlignFromBottom)
+                put("minimalHorizontalAlignFraction", s.minimalHorizontalAlignFraction.toDouble())
+                put("minimalVerticalAlignFraction", s.minimalVerticalAlignFraction.toDouble())
                 put("minimalLabelSizeSp", s.minimalLabelSizeSp)
                 put("minimalTextColorMode", s.minimalTextColorMode.id)
                 put("minimalCustomTextColor", s.minimalCustomTextColor)
@@ -482,6 +488,8 @@ class LauncherStorage(context: Context) {
                 put("drawerFilterIntensityPercent", s.drawerFilterIntensityPercent)
                 put("drawerFilterCustomColor", s.drawerFilterCustomColor)
                 put("iconShape", s.iconShape.id)
+                put("workIconShape", s.workIconShape.id)
+                put("workIconShapeSameAsPersonal", s.workIconShapeSameAsPersonal)
                 put("useThemedIcons", s.useThemedIcons)
                 put("fontStyle", s.fontStyle.id)
                 put("enableBlurBehindOverlays", s.enableBlurBehindOverlays)
@@ -557,6 +565,7 @@ class LauncherStorage(context: Context) {
                     horizontalLabelStyle = parseLabelStyleObj(root.optJSONObject("horizontalLabelStyle")),
                     verticalLabelStyle = parseLabelStyleObj(root.optJSONObject("verticalLabelStyle")),
                     categoriesLabelStyle = parseLabelStyleObj(root.optJSONObject("categoriesLabelStyle")),
+                    categoryAppsLabelStyle = parseLabelStyleObj(root.optJSONObject("categoryAppsLabelStyle")),
                     tabLabelStyle = parseLabelStyleObj(root.optJSONObject("tabLabelStyle")),
                     showDock = root.optBoolean("showDock", true),
                     showRecentApps = root.optBoolean("showRecentApps", true),
@@ -615,6 +624,20 @@ class LauncherStorage(context: Context) {
                     minimalTwoColumns = root.optBoolean("minimalTwoColumns", false),
                     minimalHorizontalAlign = MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign")),
                     minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
+                    minimalHorizontalAlignFraction = if (root.has("minimalHorizontalAlignFraction")) {
+                        root.optDouble("minimalHorizontalAlignFraction", 0.0).toFloat()
+                    } else {
+                        when (MinimalHorizontalAlign.fromId(optNullableString(root, "minimalHorizontalAlign"))) {
+                            MinimalHorizontalAlign.LEFT -> 0f
+                            MinimalHorizontalAlign.CENTER -> 0.5f
+                            MinimalHorizontalAlign.RIGHT -> 1f
+                        }
+                    },
+                    minimalVerticalAlignFraction = if (root.has("minimalVerticalAlignFraction")) {
+                        root.optDouble("minimalVerticalAlignFraction", 0.0).toFloat()
+                    } else {
+                        if (root.optBoolean("minimalAlignFromBottom", false)) 1f else 0f
+                    },
                     minimalLabelSizeSp = root.optInt("minimalLabelSizeSp", 18),
                     minimalTextColorMode = MinimalTextColorMode.fromId(optNullableString(root, "minimalTextColorMode")),
                     minimalCustomTextColor = root.optLong("minimalCustomTextColor", 0xFFFFFFFFL),
@@ -622,6 +645,8 @@ class LauncherStorage(context: Context) {
                     drawerFilterIntensityPercent = root.optInt("drawerFilterIntensityPercent", 60),
                     drawerFilterCustomColor = root.optLong("drawerFilterCustomColor", 0xFF141824L),
                     iconShape = AppIconShape.fromId(optNullableString(root, "iconShape")),
+                    workIconShape = AppIconShape.fromId(optNullableString(root, "workIconShape")),
+                    workIconShapeSameAsPersonal = root.optBoolean("workIconShapeSameAsPersonal", false),
                     useThemedIcons = root.optBoolean("useThemedIcons", false),
                     fontStyle = LauncherFontStyle.fromId(optNullableString(root, "fontStyle")),
                     enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),

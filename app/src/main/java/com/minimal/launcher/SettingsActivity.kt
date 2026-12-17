@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.minimal.launcher.caffeine.CaffeineController
 import com.minimal.launcher.data.LauncherHandoverImporter
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SettingsScreen
@@ -169,6 +170,10 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(uiState.caffeineEnabled) {
+                CaffeineController.applyWindowKeepScreenOn(this@SettingsActivity, uiState.caffeineEnabled)
+            }
+
             MinimalLauncherTheme(
                 themeMode = uiState.themeMode,
                 surfaceConfig = uiState.surfaceConfig,
@@ -176,11 +181,9 @@ class SettingsActivity : ComponentActivity() {
             ) {
                 CompositionLocalProvider(
                     LocalIconPackStyle provides IconPackStyle(
-                        mode = uiState.iconPackMode,
-                        tonePercent = uiState.iconPackTonePercent,
-                        useMaterialYou = uiState.iconPackUseMaterialYou,
                         iconShape = uiState.iconShape,
-                        useThemedIcons = uiState.useThemedIcons
+                        workIconShape = uiState.workIconShape,
+                        workIconShapeSameAsPersonal = uiState.workIconShapeSameAsPersonal
                     )
                 ) {
                     SettingsScreen(
@@ -218,17 +221,19 @@ class SettingsActivity : ComponentActivity() {
                         onToggleTabCategoryVisibility = controller::toggleTabCategoryVisibility,
                         onUpdateHomeLabelStyle = controller::updateHomeLabelStyle,
                         onUpdateDrawerLabelStyle = controller::updateDrawerLabelStyle,
+                        onUpdateCategoryAppsLabelStyle = controller::updateCategoryAppsLabelStyle,
                         onSelectIconPack = controller::setIconPackMode,
-                        onIconPackToneChange = controller::setIconPackTonePercent,
-                        onIconPackMaterialYouChange = controller::setIconPackUseMaterialYou,
                         onSelectThirdPartyIconPack = controller::setThirdPartyIconPack,
                         onSelectIconShape = controller::setIconShape,
-                        onToggleUseThemedIcons = controller::setUseThemedIcons,
+                        onSelectWorkIconShape = controller::setWorkIconShape,
+                        onToggleWorkIconShapeSameAsPersonal = controller::setWorkIconShapeSameAsPersonal,
                         onSelectFontStyle = controller::setFontStyle,
                         onSelectHomeMode = controller::setHomeMode,
-                        onSetMainHomePage = controller::setMainHomePageIndex,
                         onToggleMinimalPinnedPackage = controller::toggleMinimalPinnedPackage,
                         onMoveMinimalPinnedApp = controller::moveMinimalPinnedApp,
+                        onSetMinimalColumns = controller::setMinimalColumns,
+                        onSetMinimalHorizontalAlignFraction = controller::setMinimalHorizontalAlignFraction,
+                        onSetMinimalVerticalAlignFraction = controller::setMinimalVerticalAlignFraction,
                         onToggleMinimalTwoColumns = controller::setMinimalTwoColumns,
                         onSetMinimalLabelSizeSp = controller::setMinimalLabelSizeSp,
                         onToggleMinimalShowClock = controller::setMinimalShowClock,
@@ -238,6 +243,8 @@ class SettingsActivity : ComponentActivity() {
                         onToggleMinimalAlignFromBottom = controller::setMinimalAlignFromBottom,
                         onSelectMinimalTextColorMode = controller::setMinimalTextColorMode,
                         onSetMinimalCustomTextColor = controller::setMinimalCustomTextColor,
+                        onSetCaffeineEnabled = controller::setCaffeineEnabled,
+                        onSetCaffeineTimeoutMinutes = controller::setCaffeineTimeoutMinutes,
                         onDockIconSizeChange = controller::setDockIconSizeDp,
                         onHomeIconSizeChange = controller::setHomeIconSizeDp,
                         onDrawerIconSizeChange = controller::setDrawerIconSizeDp,
@@ -383,6 +390,9 @@ class SettingsActivity : ComponentActivity() {
         if (requestedSection == SECTION_HOME_SCREEN) {
             controller.setActiveSettingsSubMenu(SettingsSubMenu.HOME_SCREEN)
             intent.removeExtra(EXTRA_SETTINGS_SECTION)
+        } else if (requestedSection == SECTION_MISCELLANEOUS) {
+            controller.setActiveSettingsSubMenu(SettingsSubMenu.MISCELLANEOUS)
+            intent.removeExtra(EXTRA_SETTINGS_SECTION)
         }
     }
 
@@ -397,6 +407,7 @@ class SettingsActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_SETTINGS_SECTION = "extra_settings_section"
         private const val SECTION_HOME_SCREEN = "home_screen"
+        private const val SECTION_MISCELLANEOUS = "miscellaneous"
 
         fun createIntent(context: Context): Intent =
             Intent(context, SettingsActivity::class.java).apply {
@@ -407,6 +418,12 @@ class SettingsActivity : ComponentActivity() {
             Intent(context, SettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(EXTRA_SETTINGS_SECTION, SECTION_HOME_SCREEN)
+            }
+
+        fun createMiscellaneousIntent(context: Context): Intent =
+            Intent(context, SettingsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(EXTRA_SETTINGS_SECTION, SECTION_MISCELLANEOUS)
             }
     }
 }

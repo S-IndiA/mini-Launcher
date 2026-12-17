@@ -5,8 +5,6 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,33 +13,21 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
@@ -67,14 +54,9 @@ import androidx.compose.ui.unit.sp
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherInputValidator
-import com.minimal.launcher.data.MinimalHorizontalAlign
 import com.minimal.launcher.data.SectionLabelStyle
-import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
 import com.minimal.launcher.ui.theme.PureBlack
-import com.minimal.launcher.ui.theme.SurfaceDark
-import com.minimal.launcher.ui.theme.TextPrimary
-import com.minimal.launcher.ui.theme.TextSecondary
 import com.minimal.launcher.ui.theme.rememberHomeAdaptiveLabelSpec
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -84,16 +66,16 @@ import kotlin.math.hypot
 
 /**
  * Home-screen exclusive Minimal Text layout (clean negative space, header block,
- * curated 48dp+ text favorites list, auto/custom contrast color, zero icons or dock).
+ * curated 48dp+ text favorites list up to 15 apps with real-time horizontal/vertical alignment,
+ * auto/custom contrast color, and identical Edit Mode GUI options: Wallpaper, Widgets, Settings).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MinimalHomeContent(
     uiState: LauncherUiState,
     onLaunchApp: (InstalledApp) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenHomeSettings: () -> Unit,
-    onSwitchToStandardGrid: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onOpenWallpaperPicker: () -> Unit,
     onRefreshWeather: () -> Unit,
     onGesture: (GestureAction) -> Unit,
@@ -112,8 +94,6 @@ fun MinimalHomeContent(
     }
 
     var isMinimalEditMode by remember { mutableStateOf(false) }
-    var showEmptySpaceMenu by remember { mutableStateOf(false) }
-    var selectedMinimalAppMenu by remember { mutableStateOf<InstalledApp?>(null) }
 
     BackHandler(enabled = isMinimalEditMode) {
         isMinimalEditMode = false
@@ -143,26 +123,20 @@ fun MinimalHomeContent(
     val textShadow = labelSpec.shadow
     val itemFontSizeSp = labelSpec.fontSizeSp.sp
 
-    val colAlignment = when (uiState.minimalHorizontalAlign) {
-        MinimalHorizontalAlign.LEFT -> Alignment.Start
-        MinimalHorizontalAlign.CENTER -> Alignment.CenterHorizontally
-        MinimalHorizontalAlign.RIGHT -> Alignment.End
+    val hFraction = uiState.minimalHorizontalAlignFraction.coerceIn(0f, 1f)
+    val vFraction = uiState.minimalVerticalAlignFraction.coerceIn(0f, 1f)
+    val hBias = -1f + 2f * hFraction
+    val vBias = -1f + 2f * vFraction
+
+    val colAlignment: Alignment.Horizontal = BiasAlignment.Horizontal(hBias)
+    val itemContentAlignment = BiasAlignment(hBias, 0f)
+    val textAlign = when {
+        hFraction < 0.33f -> TextAlign.Start
+        hFraction <= 0.67f -> TextAlign.Center
+        else -> TextAlign.End
     }
-    val textAlign = when (uiState.minimalHorizontalAlign) {
-        MinimalHorizontalAlign.LEFT -> TextAlign.Start
-        MinimalHorizontalAlign.CENTER -> TextAlign.Center
-        MinimalHorizontalAlign.RIGHT -> TextAlign.End
-    }
-    val startPad = when (uiState.minimalHorizontalAlign) {
-        MinimalHorizontalAlign.LEFT -> 30.dp
-        MinimalHorizontalAlign.CENTER -> 24.dp
-        MinimalHorizontalAlign.RIGHT -> 24.dp
-    }
-    val endPad = when (uiState.minimalHorizontalAlign) {
-        MinimalHorizontalAlign.LEFT -> 24.dp
-        MinimalHorizontalAlign.CENTER -> 24.dp
-        MinimalHorizontalAlign.RIGHT -> 30.dp
-    }
+    val startPad = (30f * (1f - hFraction) + 18f).dp
+    val endPad = (30f * hFraction + 18f).dp
 
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val timeText = remember(now, is24Hour) {
@@ -233,15 +207,13 @@ fun MinimalHomeContent(
                             if (event == null) {
                                 longPressTriggered = true
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (uiState.longPressAction != GestureAction.NONE && !isMinimalEditMode) {
-                                    if (uiState.longPressAction == GestureAction.EDIT_HOME) {
-                                        isMinimalEditMode = true
-                                    } else {
-                                        onGesture(uiState.longPressAction)
-                                    }
+                                if (uiState.longPressAction != GestureAction.NONE &&
+                                    uiState.longPressAction != GestureAction.EDIT_HOME &&
+                                    !isMinimalEditMode
+                                ) {
+                                    onGesture(uiState.longPressAction)
                                 } else {
                                     isMinimalEditMode = true
-                                    showEmptySpaceMenu = true
                                 }
                                 continue
                             }
@@ -253,13 +225,17 @@ fun MinimalHomeContent(
                                 } else if (pullingDrawer) {
                                     val shouldOpen = (-totalDy) > thresholdPx * 0.9f
                                     onDrawerPullEnd(shouldOpen)
-                                } else if (!moved && !swipeTriggered && !change.isConsumed && !isMinimalEditMode) {
-                                    val nowMs = System.currentTimeMillis()
-                                    if (nowMs - lastTapTime < 280L) {
-                                        lastTapTime = 0L
-                                        onGesture(uiState.doubleTapAction)
+                                } else if (!moved && !swipeTriggered && !change.isConsumed) {
+                                    if (isMinimalEditMode) {
+                                        isMinimalEditMode = false
                                     } else {
-                                        lastTapTime = nowMs
+                                        val nowMs = System.currentTimeMillis()
+                                        if (nowMs - lastTapTime < 280L) {
+                                            lastTapTime = 0L
+                                            onGesture(uiState.doubleTapAction)
+                                        } else {
+                                            lastTapTime = nowMs
+                                        }
                                     }
                                 }
                                 break
@@ -299,382 +275,209 @@ fun MinimalHomeContent(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = colAlignment
             ) {
-            if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = colAlignment
-                ) {
-                    if (uiState.minimalShowClock) {
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = when (uiState.minimalHorizontalAlign) {
-                                MinimalHorizontalAlign.LEFT -> Arrangement.Start
-                                MinimalHorizontalAlign.CENTER -> Arrangement.Center
-                                MinimalHorizontalAlign.RIGHT -> Arrangement.End
-                            }
-                        ) {
-                            Text(
-                                text = timeText,
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    fontSize = 54.sp,
-                                    fontWeight = FontWeight.Light,
-                                    shadow = textShadow
-                                ),
-                                color = textColor,
-                                maxLines = 1
-                            )
-                            if (amPmSuffix.isNotEmpty()) {
+                if (uiState.minimalShowClock || uiState.minimalShowDate || uiState.minimalShowWeather) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = colAlignment
+                    ) {
+                        if (uiState.minimalShowClock) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = when {
+                                    hFraction < 0.33f -> Arrangement.Start
+                                    hFraction <= 0.67f -> Arrangement.Center
+                                    else -> Arrangement.End
+                                }
+                            ) {
                                 Text(
-                                    text = amPmSuffix,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Normal,
+                                    text = timeText,
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 54.sp,
+                                        fontWeight = FontWeight.Light,
                                         shadow = textShadow
                                     ),
-                                    color = secondaryTextColor,
-                                    modifier = Modifier.padding(bottom = 10.dp, start = 2.dp)
+                                    color = textColor,
+                                    maxLines = 1
                                 )
-                            }
-                        }
-                    }
-                    if (uiState.minimalShowDate) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Normal,
-                                shadow = textShadow
-                            ),
-                            color = secondaryTextColor,
-                            textAlign = textAlign,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (uiState.minimalShowWeather) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val weatherLabel = uiState.minimalWeatherText.ifBlank { "Tap to refresh weather" }
-                        Text(
-                            text = weatherLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                shadow = textShadow
-                            ),
-                            color = secondaryTextColor,
-                            textAlign = textAlign,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clickable(enabled = !isMinimalEditMode) {
-                                    val weatherIntent = Intent(Intent.ACTION_MAIN).apply {
-                                        addCategory("android.intent.category.APP_WEATHER")
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    val launched = runCatching { context.startActivity(weatherIntent) }.isSuccess
-                                    if (!launched) {
-                                        onRefreshWeather()
-                                    }
-                                }
-                                .padding(vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            if (uiState.minimalAlignFromBottom) {
-                Spacer(modifier = Modifier.weight(1f))
-            } else {
-                Spacer(modifier = Modifier.height(36.dp))
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(favoritesScrollState),
-                horizontalAlignment = colAlignment,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (uiState.minimalTwoColumns && favoriteApps.size > 1) {
-                    favoriteApps.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            pair.forEach { app ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .combinedClickable(
-                                            onClick = {
-                                                if (isMinimalEditMode) {
-                                                    selectedMinimalAppMenu = app
-                                                } else {
-                                                    onLaunchApp(app)
-                                                }
-                                            },
-                                            onLongClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                isMinimalEditMode = true
-                                                selectedMinimalAppMenu = app
-                                            }
-                                        )
-                                        .padding(vertical = 6.dp),
-                                    contentAlignment = when (uiState.minimalHorizontalAlign) {
-                                        MinimalHorizontalAlign.LEFT -> Alignment.CenterStart
-                                        MinimalHorizontalAlign.CENTER -> Alignment.Center
-                                        MinimalHorizontalAlign.RIGHT -> Alignment.CenterEnd
-                                    }
-                                ) {
+                                if (amPmSuffix.isNotEmpty()) {
                                     Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontSize = itemFontSizeSp,
+                                        text = amPmSuffix,
+                                        style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.Normal,
                                             shadow = textShadow
                                         ),
-                                        color = textColor,
-                                        textAlign = textAlign,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = secondaryTextColor,
+                                        modifier = Modifier.padding(bottom = 10.dp, start = 2.dp)
                                     )
                                 }
                             }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
                         }
-                    }
-                } else {
-                    favoriteApps.forEach { app ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .combinedClickable(
-                                    onClick = {
-                                        if (isMinimalEditMode) {
-                                            selectedMinimalAppMenu = app
-                                        } else {
-                                            onLaunchApp(app)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        isMinimalEditMode = true
-                                        selectedMinimalAppMenu = app
-                                    }
-                                )
-                                .padding(vertical = 6.dp),
-                            contentAlignment = when (uiState.minimalHorizontalAlign) {
-                                MinimalHorizontalAlign.LEFT -> Alignment.CenterStart
-                                MinimalHorizontalAlign.CENTER -> Alignment.Center
-                                MinimalHorizontalAlign.RIGHT -> Alignment.CenterEnd
-                            }
-                        ) {
+                        if (uiState.minimalShowDate) {
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = app.label,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = itemFontSizeSp,
+                                text = dateText,
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Normal,
                                     shadow = textShadow
                                 ),
-                                color = textColor,
+                                color = secondaryTextColor,
                                 textAlign = textAlign,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        if (uiState.minimalShowWeather) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val weatherLabel = uiState.minimalWeatherText.ifBlank { "Tap to refresh weather" }
+                            Text(
+                                text = weatherLabel,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    shadow = textShadow
+                                ),
+                                color = secondaryTextColor,
+                                textAlign = textAlign,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clickable(enabled = !isMinimalEditMode) {
+                                        val weatherIntent = Intent(Intent.ACTION_MAIN).apply {
+                                            addCategory("android.intent.category.APP_WEATHER")
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        val launched = runCatching { context.startActivity(weatherIntent) }.isSuccess
+                                        if (!launched) {
+                                            onRefreshWeather()
+                                        }
+                                    }
+                                    .padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val viewportHeight = maxHeight
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = BiasAlignment(0f, vBias)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = viewportHeight)
+                                .verticalScroll(favoritesScrollState),
+                            horizontalAlignment = colAlignment,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (uiState.minimalTwoColumns && favoriteApps.size > 1) {
+                                favoriteApps.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        pair.forEach { app ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (!isMinimalEditMode) {
+                                                                onLaunchApp(app)
+                                                            }
+                                                        },
+                                                        onLongClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            isMinimalEditMode = true
+                                                        }
+                                                    )
+                                                    .padding(vertical = 6.dp),
+                                                contentAlignment = itemContentAlignment
+                                            ) {
+                                                Text(
+                                                    text = app.label,
+                                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                                        fontSize = itemFontSizeSp,
+                                                        fontWeight = FontWeight.Normal,
+                                                        shadow = textShadow
+                                                    ),
+                                                    color = textColor,
+                                                    textAlign = textAlign,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            } else {
+                                favoriteApps.forEach { app ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    if (!isMinimalEditMode) {
+                                                        onLaunchApp(app)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    isMinimalEditMode = true
+                                                }
+                                            )
+                                            .padding(vertical = 6.dp),
+                                        contentAlignment = itemContentAlignment
+                                    ) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                fontSize = itemFontSizeSp,
+                                                fontWeight = FontWeight.Normal,
+                                                shadow = textShadow
+                                            ),
+                                            color = textColor,
+                                            textAlign = textAlign,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (favoriteApps.isEmpty()) {
+                                Text(
+                                    text = "Long press anywhere to configure Minimal favorites",
+                                    style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
+                                    color = secondaryTextColor,
+                                    textAlign = textAlign
+                                )
+                            }
+                        }
                     }
                 }
-
-                if (favoriteApps.isEmpty()) {
-                    Text(
-                        text = "Long press anywhere to configure Minimal favorites",
-                        style = MaterialTheme.typography.bodyMedium.copy(shadow = textShadow),
-                        color = secondaryTextColor,
-                        textAlign = textAlign
-                    )
-                }
             }
-
-            if (uiState.minimalAlignFromBottom) {
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-        }
         }
 
         if (isMinimalEditMode) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .systemBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    onClick = { showEmptySpaceMenu = true },
-                    shape = CircleShape,
-                    color = SurfaceDark.copy(alpha = 0.90f),
-                    border = BorderStroke(1.dp, HairlineBorder)
-                ) {
-                    Text(
-                        text = "Options",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-                Surface(
-                    onClick = { isMinimalEditMode = false },
-                    shape = CircleShape,
-                    color = AccentWhite
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = "Done",
-                            tint = PureBlack,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Done",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PureBlack
-                        )
-                    }
-                }
-            }
+            HomeEditBottomGuiBar(
+                onWallpaper = onOpenWallpaperPicker,
+                onWidgets = onOpenWidgets,
+                onSettings = {
+                    isMinimalEditMode = false
+                    onOpenSettings()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
-    }
-
-    if (showEmptySpaceMenu) {
-        ModalBottomSheet(
-            onDismissRequest = { showEmptySpaceMenu = false },
-            containerColor = SurfaceDark
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    text = "Minimal Home Screen",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = HairlineBorder)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Apps,
-                    label = "Switch to Standard Grid",
-                    onClick = {
-                        showEmptySpaceMenu = false
-                        onSwitchToStandardGrid()
-                    }
-                )
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Tune,
-                    label = "Minimal Home options & pinned apps",
-                    onClick = {
-                        showEmptySpaceMenu = false
-                        onOpenHomeSettings()
-                    }
-                )
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Wallpaper,
-                    label = "Change Wallpaper",
-                    onClick = {
-                        showEmptySpaceMenu = false
-                        onOpenWallpaperPicker()
-                    }
-                )
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Settings,
-                    label = "Launcher Settings",
-                    onClick = {
-                        showEmptySpaceMenu = false
-                        onOpenSettings()
-                    }
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
-
-    selectedMinimalAppMenu?.let { app ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedMinimalAppMenu = null },
-            containerColor = SurfaceDark
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    text = app.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
-                )
-                Text(
-                    text = app.packageName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = HairlineBorder)
-                Spacer(modifier = Modifier.height(8.dp))
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Apps,
-                    label = "Edit Pinned Text Apps",
-                    onClick = {
-                        selectedMinimalAppMenu = null
-                        onOpenHomeSettings()
-                    }
-                )
-                MinimalMenuActionRow(
-                    icon = Icons.Outlined.Settings,
-                    label = "Home Screen Settings",
-                    onClick = {
-                        selectedMinimalAppMenu = null
-                        onOpenSettings()
-                    }
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MinimalMenuActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = TextSecondary
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = TextPrimary
-        )
     }
 }

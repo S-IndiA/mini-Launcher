@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -995,9 +997,9 @@ fun HomeScreen(
                             }
                             val elapsed = System.currentTimeMillis() - downTime
                             if (!longPressHandled && !movedBeyondTap && !swipeTriggered && !isDraggingHomeItem && activeHomeDrag == null && !change.isConsumed) {
-                                if (!claimedNow && !startedInWidget && !startedInDock && currentActiveWidgetResizeId != null && elapsed < 300L) {
+                                if (!claimedNow && !startedInWidget && !startedInDock && currentActiveWidgetResizeId != null && elapsed < longPressMs) {
                                     activeWidgetResizeId = null
-                                } else if (!claimedNow && !startedInWidget && !startedInDock && (arrangingApps || editingWidgets) && elapsed < 300L) {
+                                } else if (!claimedNow && !startedInWidget && !startedInDock && (arrangingApps || editingWidgets) && elapsed < longPressMs) {
                                     arrangingApps = false
                                     editingWidgets = false
                                 } else if (!claimedNow && !startedInWidget && !startedInDock && elapsed >= longPressMs && !(arrangingApps || editingWidgets)) {
@@ -1094,8 +1096,7 @@ fun HomeScreen(
                     uiState = uiState,
                     onLaunchApp = onLaunchApp,
                     onOpenSettings = onOpenSettings,
-                    onOpenHomeSettings = onOpenHomeSettings,
-                    onSwitchToStandardGrid = onSwitchToStandardGrid,
+                    onOpenWidgets = { onAddWidgetForPage(0) },
                     onOpenWallpaperPicker = { showWallpaperPicker = true },
                     onRefreshWeather = onRefreshWeather,
                     onGesture = onGesture,
@@ -1906,20 +1907,20 @@ fun HomeScreen(
                         )
                     }
                     val isMainPage = pagerState.currentPage == mainPageIdx
-                    if (pageCount > 1) {
-                        Surface(
-                            onClick = { onSetMainHomePage(pagerState.currentPage) },
-                            shape = CircleShape,
-                            color = if (isMainPage) AccentWhite else SurfaceDark.copy(alpha = 0.90f),
-                            border = BorderStroke(1.dp, if (isMainPage) AccentWhite else HairlineBorder)
-                        ) {
-                            Text(
-                                text = if (isMainPage) "Main" else "Set Main",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isMainPage) PureBlack else TextPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
+                    Surface(
+                        onClick = { onSetMainHomePage(pagerState.currentPage) },
+                        shape = CircleShape,
+                        color = if (isMainPage) AccentWhite else SurfaceDark.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, if (isMainPage) AccentWhite else HairlineBorder)
+                    ) {
+                        Icon(
+                            imageVector = if (isMainPage) Icons.Filled.Home else Icons.Outlined.Home,
+                            contentDescription = if (isMainPage) "Main Home Page" else "Set as Main Home Page",
+                            tint = if (isMainPage) PureBlack else TextPrimary,
+                            modifier = Modifier
+                                .padding(7.dp)
+                                .size(18.dp)
+                        )
                     }
                     if (pageCount > 1 && pagerState.currentPage > 0) {
                         Surface(
@@ -1974,124 +1975,22 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Surface(
-                        onClick = {
-                            arrangingApps = false
-                            editingWidgets = false
-                            activeWidgetResizeId = null
-                        },
-                        shape = CircleShape,
-                        color = AccentWhite
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = "Done",
-                                tint = PureBlack,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Done",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PureBlack
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // Home Edit Bottom Options (Wallpaper, Widgets / Shortcuts, Launcher Settings in exact left-to-right order)
+        // Home Edit Bottom Options (Wallpaper, Widgets, Settings; tap empty space for Done)
         if (uiState.homeMode == HomeMode.STANDARD_GRID && isHomeEditMode && !isHomeSelectionMode && activeHomeDrag == null && activeWidgetResizeId == null) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = SurfaceDark.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .systemBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { showWallpaperPicker = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Outlined.Wallpaper,
-                                contentDescription = "Wallpaper",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Wallpaper",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = { onAddWidgetForPage(pagerState.currentPage) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Outlined.Widgets,
-                                contentDescription = "Widgets and Shortcuts",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Widgets",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            arrangingApps = false
-                            editingWidgets = false
-                            onOpenSettings()
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Launcher Settings",
-                                tint = AccentWhite,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Settings",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AccentWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
+            HomeEditBottomGuiBar(
+                onWallpaper = { showWallpaperPicker = true },
+                onWidgets = { onAddWidgetForPage(pagerState.currentPage) },
+                onSettings = {
+                    arrangingApps = false
+                    editingWidgets = false
+                    onOpenSettings()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
         // In-screen Opened Home Folder Overlay (bottom-half immersion, fades aside cleanly during drag-out!)
@@ -3157,7 +3056,8 @@ private fun GridHomeAppCell(
                     drawable = app.icon,
                     contentDescription = app.label,
                     size = displayIconSize,
-                    cacheKey = app.packageName
+                    cacheKey = app.packageName,
+                    isWorkApp = app.isWorkProfile
                 )
                 if (isSelected) {
                     HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -3381,7 +3281,8 @@ private fun GridHomeFolderCell(
                                             drawable = slotApp.icon,
                                             contentDescription = slotApp.label,
                                             size = maxWidth,
-                                            cacheKey = slotApp.packageName
+                                            cacheKey = slotApp.packageName,
+                                            isWorkApp = slotApp.isWorkProfile
                                         )
                                         if (isSelectionMode && slotApp.packageName in selectedPackages) {
                                             HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -3662,7 +3563,8 @@ private fun OpenedHomeFolderOverlay(
                                                 drawable = app.icon,
                                                 contentDescription = app.label,
                                                 size = overlayIconSize,
-                                                cacheKey = app.packageName
+                                                cacheKey = app.packageName,
+                                                isWorkApp = app.isWorkProfile
                                             )
                                             if (isSelected) {
                                                 HomeSelectionBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -3768,7 +3670,8 @@ private fun DockAppTile(
                     drawable = app.icon,
                     contentDescription = app.label,
                     size = iconSize,
-                    cacheKey = app.packageName
+                    cacheKey = app.packageName,
+                    isWorkApp = app.isWorkProfile
                 )
             }
             if (showLabels) {
@@ -4466,6 +4369,7 @@ private fun DockDropSlotIndicator(
                         contentDescription = previewApp.label,
                         size = (iconSize - 4.dp).coerceAtLeast(18.dp),
                         cacheKey = previewApp.packageName,
+                        isWorkApp = previewApp.isWorkProfile,
                         modifier = Modifier.alpha(0.55f)
                     )
                 }
@@ -4499,5 +4403,94 @@ private class EditModeWidgetShieldLayout(context: Context) : FrameLayout(context
             return true
         }
         return super.dispatchTouchEvent(ev)
+    }
+}
+
+@Composable
+internal fun HomeEditBottomGuiBar(
+    onWallpaper: () -> Unit,
+    onWidgets: () -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = SurfaceDark.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, AccentWhite.copy(alpha = 0.4f)),
+        modifier = modifier
+            .systemBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = onWallpaper,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.Wallpaper,
+                        contentDescription = "Wallpaper",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Wallpaper",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            TextButton(
+                onClick = onWidgets,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.Widgets,
+                        contentDescription = "Widgets and Shortcuts",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Widgets",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            TextButton(
+                onClick = onSettings,
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Launcher Settings",
+                        tint = AccentWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AccentWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }

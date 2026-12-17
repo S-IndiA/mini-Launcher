@@ -269,7 +269,8 @@ fun FolderAddAppsDialog(
                                                                 drawable = app.icon,
                                                                 contentDescription = app.label,
                                                                 size = 38.dp,
-                                                                cacheKey = app.packageName
+                                                                cacheKey = app.packageName,
+                                                                isWorkApp = app.isWorkProfile
                                                             )
                                                             if (isChecked) {
                                                                 Surface(

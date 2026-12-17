@@ -14,7 +14,7 @@ object LauncherInputValidator {
     const val MAX_GRID_LABEL_SP = 18
     const val MIN_MINIMAL_LABEL_SP = 12
     const val MAX_MINIMAL_LABEL_SP = 28
-    const val MAX_MINIMAL_PINNED_APPS = 30
+    const val MAX_MINIMAL_PINNED_APPS = 15
 
     private val bidiOrControlRegex = Regex("[\\p{Cc}\\p{Cf}]")
     private val whitespaceRegex = Regex("\\s+")
@@ -41,6 +41,9 @@ object LauncherInputValidator {
 
     fun clampFraction(value: Float): Float =
         if (value.isNaN() || value.isInfinite()) 0.5f else value.coerceIn(0f, 1f)
+
+    fun clampAlignFraction(value: Float, fallback: Float = 0f): Float =
+        if (value.isNaN() || value.isInfinite()) fallback.coerceIn(0f, 1f) else value.coerceIn(0f, 1f)
 
     fun clampOpaquePercent(value: Int): Int = value.coerceIn(0, 100)
 

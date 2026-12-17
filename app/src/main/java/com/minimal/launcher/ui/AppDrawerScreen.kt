@@ -787,6 +787,18 @@ fun AppDrawerScreen(
         filterIntensityPercent = uiState.drawerFilterIntensityPercent,
         filterCustomColorArgb = uiState.drawerFilterCustomColor
     )
+    val categoryAppsLabelStyle = uiState.categoryAppsLabelStyle
+    val categoryAppsLabelSpec = rememberDrawerAdaptiveLabelSpec(
+        style = categoryAppsLabelStyle,
+        backgroundSource = uiState.drawerBackgroundSource,
+        backgroundColorArgb = uiState.drawerBackgroundColor,
+        drawerImageRevision = uiState.drawerBackgroundImageRevision,
+        homeWallpaperId = uiState.wallpaperId,
+        homeWallpaperRevision = uiState.wallpaperRevision,
+        filter = uiState.drawerBackgroundFilter,
+        filterIntensityPercent = uiState.drawerFilterIntensityPercent,
+        filterCustomColorArgb = uiState.drawerFilterCustomColor
+    )
 
     CompositionLocalProvider(
         LocalDrawerTouchTracker provides touchTracker,
@@ -1920,21 +1932,23 @@ fun AppDrawerScreen(
                                                     }
                                                 }
                                                 items(looseApps.chunked(4)) { rowApps ->
-                                                    AppGridRow(
-                                                        apps = rowApps,
-                                                        columns = 4,
-                                                        iconSize = effectiveBaseIconSize,
-                                                        showLabels = drawerLabelStyle.showLabels,
-                                                        selectedPackages = selectedPackages,
-                                                        isSelectionMode = isSelectionMode,
-                                                        onTapApp = handleAppTap,
-                                                        onSelectApp = handleSelectApp,
-                                                        onDragStart = handleStartDrag,
-                                                        onDragMove = { rootPos ->
-                                                            activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                                        },
-                                                        onDragEnd = finishDrawerDrag
-                                                    )
+                                                    CompositionLocalProvider(LocalAdaptiveLabelSpec provides categoryAppsLabelSpec) {
+                                                        AppGridRow(
+                                                            apps = rowApps,
+                                                            columns = 4,
+                                                            iconSize = effectiveBaseIconSize,
+                                                            showLabels = categoryAppsLabelStyle.showLabels,
+                                                            selectedPackages = selectedPackages,
+                                                            isSelectionMode = isSelectionMode,
+                                                            onTapApp = handleAppTap,
+                                                            onSelectApp = handleSelectApp,
+                                                            onDragStart = handleStartDrag,
+                                                            onDragMove = { rootPos ->
+                                                                activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                            },
+                                                            onDragEnd = finishDrawerDrag
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2178,6 +2192,17 @@ fun AppDrawerScreen(
             LaunchedEffect(openedCategory.id, openedDrawerFolderId) {
                 openFolderSlotBounds.clear()
             }
+            val inCatShowLabels = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
+                categoryAppsLabelStyle.showLabels
+            } else {
+                drawerLabelStyle.showLabels
+            }
+            val inCatLabelSpec = if (uiState.drawerStyle == AppDrawerStyle.FOLDERS) {
+                categoryAppsLabelSpec
+            } else {
+                drawerLabelSpec
+            }
+            CompositionLocalProvider(LocalAdaptiveLabelSpec provides inCatLabelSpec) {
             OpenedFolderOverlay(
                 category = openedCategory,
                 apps = folderApps,
@@ -2189,7 +2214,7 @@ fun AppDrawerScreen(
                 isWorkGroup = openedCategory.id == "work",
                 canAddApps = isDrawerEditMode && openedCategory.id != "work",
                 isEditMode = isDrawerEditMode,
-                showLabels = drawerLabelStyle.showLabels,
+                showLabels = inCatShowLabels,
                 swipeDownToDismiss = uiState.drawerStyle == AppDrawerStyle.FOLDERS,
                 transparencyPercent = uiState.drawerTransparencyPercent,
                 containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
@@ -2224,6 +2249,7 @@ fun AppDrawerScreen(
                 },
                 onDragEnd = finishDrawerDrag
             )
+            }
         } else if (openedDrawerFolder != null) {
             val isWorkFolder = openedDrawerFolder.id == "__work_profile_folder__"
             val folderApps = if (isWorkFolder) {
@@ -2941,7 +2967,8 @@ fun AppDrawerScreen(
                         drawable = app.icon,
                         contentDescription = app.label,
                         size = 36.dp,
-                        cacheKey = app.packageName
+                        cacheKey = app.packageName,
+                        isWorkApp = app.isWorkProfile
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
@@ -3364,7 +3391,8 @@ fun AppDrawerScreen(
                                     drawable = app.icon,
                                     contentDescription = app.label,
                                     size = 32.dp,
-                                    cacheKey = app.packageName
+                                    cacheKey = app.packageName,
+                                    isWorkApp = app.isWorkProfile
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
@@ -3979,7 +4007,8 @@ private fun CabinetAppSlot(
                     drawable = app.icon,
                     contentDescription = app.label,
                     size = minOf(iconSize, maxWidth, maxHeight),
-                    cacheKey = app.packageName
+                    cacheKey = app.packageName,
+                    isWorkApp = app.isWorkProfile
                 )
                 if (isSelected) {
                     SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -4159,7 +4188,8 @@ private fun MiniClusterIcon(app: InstalledApp?, modifier: Modifier = Modifier) {
                 drawable = app.icon,
                 contentDescription = app.label,
                 size = maxWidth,
-                cacheKey = app.packageName
+                cacheKey = app.packageName,
+                isWorkApp = app.isWorkProfile
             )
         }
     } else {
@@ -4453,7 +4483,8 @@ private fun OpenedFolderOverlay(
                                                         drawable = app.icon,
                                                         contentDescription = app.label,
                                                         size = overlayIconSize,
-                                                        cacheKey = app.packageName
+                                                        cacheKey = app.packageName,
+                                                        isWorkApp = app.isWorkProfile
                                                     )
                                                     if (isSelected) {
                                                         SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -4574,7 +4605,8 @@ private fun AppPopupMenuOverlay(
                         drawable = popupState.app.icon,
                         contentDescription = popupState.app.label,
                         size = 24.dp,
-                        cacheKey = popupState.app.packageName
+                        cacheKey = popupState.app.packageName,
+                        isWorkApp = popupState.app.isWorkProfile
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
@@ -4946,7 +4978,8 @@ private fun CreateDrawerFolderOrTabDialog(
                                                         drawable = app.icon,
                                                         contentDescription = app.label,
                                                         size = 44.dp,
-                                                        cacheKey = app.packageName
+                                                        cacheKey = app.packageName,
+                                                        isWorkApp = app.isWorkProfile
                                                     )
                                                     if (isChecked) {
                                                         SelectionCheckBadge(
@@ -5369,7 +5402,8 @@ private fun AppGridRow(
                                 drawable = app.icon,
                                 contentDescription = app.label,
                                 size = effectiveIconSize,
-                                cacheKey = app.packageName
+                                cacheKey = app.packageName,
+                                isWorkApp = app.isWorkProfile
                             )
                             if (isSelected) {
                                 SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -5638,7 +5672,8 @@ private fun DrawerMixedGridRow(
                                         drawable = app.icon,
                                         contentDescription = app.label,
                                         size = effectiveIconSize,
-                                        cacheKey = app.packageName
+                                        cacheKey = app.packageName,
+                                        isWorkApp = app.isWorkProfile
                                     )
                                     if (isSelected) {
                                         SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -5838,7 +5873,8 @@ private fun DrawerFolderGridTile(
                                                     drawable = app.icon,
                                                     contentDescription = app.label,
                                                     size = miniIconSize,
-                                                    cacheKey = app.packageName
+                                                    cacheKey = app.packageName,
+                                                    isWorkApp = app.isWorkProfile
                                                 )
                                             }
                                         }
@@ -5977,7 +6013,8 @@ private fun RecentAppsDrawerRow(
                                     drawable = app.icon,
                                     contentDescription = app.label,
                                     size = iconSize,
-                                    cacheKey = app.packageName
+                                    cacheKey = app.packageName,
+                                    isWorkApp = app.isWorkProfile
                                 )
                                 if (isSelected) {
                                     SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))

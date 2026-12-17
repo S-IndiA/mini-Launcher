@@ -3,6 +3,7 @@ package com.minimal.launcher.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import com.minimal.launcher.caffeine.CaffeineController
 import com.minimal.launcher.data.AppCategorizer
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
@@ -132,6 +133,7 @@ data class LauncherUiState(
     val horizontalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val verticalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
+    val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val showDock: Boolean = true,
     val showRecentApps: Boolean = true,
@@ -185,6 +187,8 @@ data class LauncherUiState(
     val minimalTwoColumns: Boolean = false,
     val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
     val minimalAlignFromBottom: Boolean = false,
+    val minimalHorizontalAlignFraction: Float = 0f,
+    val minimalVerticalAlignFraction: Float = 0f,
     val minimalLabelSizeSp: Int = 18,
     val minimalTextColorMode: MinimalTextColorMode = MinimalTextColorMode.AUTO,
     val minimalCustomTextColor: Long = 0xFFFFFFFFL,
@@ -193,8 +197,12 @@ data class LauncherUiState(
     val drawerFilterIntensityPercent: Int = 60,
     val drawerFilterCustomColor: Long = 0xFF141824L,
     val iconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val workIconShape: AppIconShape = AppIconShape.SYSTEM_DEFAULT,
+    val workIconShapeSameAsPersonal: Boolean = false,
     val useThemedIcons: Boolean = false,
     val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
+    val caffeineEnabled: Boolean = false,
+    val caffeineTimeoutMinutes: Int = 0,
     val enableBlurBehindOverlays: Boolean = true,
     val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,
@@ -211,8 +219,8 @@ data class LauncherUiState(
     val tabCategoryOrder: List<String> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val lastSeenChangelogVersionCode: Int = 0,
-    val currentVersionCode: Int = 47,
-    val currentVersionName: String = "0.0.47-beta",
+    val currentVersionCode: Int = 48,
+    val currentVersionName: String = "0.0.48-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherLabel: String = "System Default",
@@ -228,6 +236,12 @@ data class LauncherUiState(
         get() = LauncherInputValidator.clampIconSizeDp(
             if (drawerIconSizeSameAsHome) homeIconSizeDp else drawerIconSizeDp
         )
+
+    val effectiveWorkIconShape: AppIconShape
+        get() = if (workIconShapeSameAsPersonal) iconShape else workIconShape
+
+    val effectiveMinimalColumnCount: Int
+        get() = if (minimalTwoColumns) 2 else 1
 
     val showHomeLabels: Boolean
         get() = homeLabelStyle.showLabels
@@ -566,6 +580,13 @@ class LauncherController private constructor(private val appContext: Application
     val pendingSpacingEditorSignal: StateFlow<SpacingEditorTarget?> = _pendingSpacingEditorSignal.asStateFlow()
 
     init {
+        val caff = CaffeineController.ensureInitialized(appContext)
+        _uiState.update { it.copy(caffeineEnabled = caff.enabled, caffeineTimeoutMinutes = caff.timeoutMinutes) }
+        controllerScope.launch {
+            CaffeineController.state.collect { c ->
+                _uiState.update { it.copy(caffeineEnabled = c.enabled, caffeineTimeoutMinutes = c.timeoutMinutes) }
+            }
+        }
         loadAll()
     }
 
@@ -677,6 +698,7 @@ class LauncherController private constructor(private val appContext: Application
                     horizontalLabelStyle = saved.horizontalLabelStyle,
                     verticalLabelStyle = saved.verticalLabelStyle,
                     categoriesLabelStyle = saved.categoriesLabelStyle,
+                    categoryAppsLabelStyle = saved.categoryAppsLabelStyle,
                     tabLabelStyle = saved.tabLabelStyle,
                     showDock = saved.showDock,
                     showRecentApps = saved.showRecentApps,
@@ -729,6 +751,8 @@ class LauncherController private constructor(private val appContext: Application
                     minimalTwoColumns = saved.minimalTwoColumns,
                     minimalHorizontalAlign = saved.minimalHorizontalAlign,
                     minimalAlignFromBottom = saved.minimalAlignFromBottom,
+                    minimalHorizontalAlignFraction = saved.minimalHorizontalAlignFraction,
+                    minimalVerticalAlignFraction = saved.minimalVerticalAlignFraction,
                     minimalLabelSizeSp = saved.minimalLabelSizeSp,
                     minimalTextColorMode = saved.minimalTextColorMode,
                     minimalCustomTextColor = saved.minimalCustomTextColor,
@@ -737,6 +761,8 @@ class LauncherController private constructor(private val appContext: Application
                     drawerFilterIntensityPercent = saved.drawerFilterIntensityPercent,
                     drawerFilterCustomColor = saved.drawerFilterCustomColor,
                     iconShape = saved.iconShape,
+                    workIconShape = saved.workIconShape,
+                    workIconShapeSameAsPersonal = saved.workIconShapeSameAsPersonal,
                     useThemedIcons = saved.useThemedIcons,
                     fontStyle = saved.fontStyle,
                     enableBlurBehindOverlays = saved.enableBlurBehindOverlays,
@@ -2153,6 +2179,15 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
+    fun updateCategoryAppsLabelStyle(transform: (SectionLabelStyle) -> SectionLabelStyle) {
+        _uiState.update { state ->
+            state.copy(
+                categoryAppsLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.categoryAppsLabelStyle))
+            )
+        }
+        persistCurrentState()
+    }
+
     fun setShowDock(show: Boolean) {
         _uiState.update { it.copy(showDock = show) }
         persistCurrentState()
@@ -2286,6 +2321,50 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
+    fun setMinimalColumns(columns: Int) {
+        setMinimalTwoColumns(columns >= 2)
+    }
+
+    fun setMinimalHorizontalAlignFraction(fraction: Float) {
+        val safe = LauncherInputValidator.clampAlignFraction(fraction, 0f)
+        val bucket = when {
+            safe < 0.33f -> MinimalHorizontalAlign.LEFT
+            safe <= 0.67f -> MinimalHorizontalAlign.CENTER
+            else -> MinimalHorizontalAlign.RIGHT
+        }
+        _uiState.update {
+            it.copy(
+                minimalHorizontalAlignFraction = safe,
+                minimalHorizontalAlign = bucket
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun setMinimalVerticalAlignFraction(fraction: Float) {
+        val safe = LauncherInputValidator.clampAlignFraction(fraction, 0f)
+        _uiState.update {
+            it.copy(
+                minimalVerticalAlignFraction = safe,
+                minimalAlignFromBottom = safe >= 0.7f
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun resetMinimalLayoutAlignment() {
+        _uiState.update {
+            it.copy(
+                minimalTwoColumns = false,
+                minimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
+                minimalAlignFromBottom = false,
+                minimalHorizontalAlignFraction = 0f,
+                minimalVerticalAlignFraction = 0f
+            )
+        }
+        persistCurrentState()
+    }
+
     fun setMinimalLabelSizeSp(sizeSp: Int) {
         _uiState.update { it.copy(minimalLabelSizeSp = LauncherInputValidator.clampMinimalLabelSizeSp(sizeSp)) }
         persistCurrentState()
@@ -2343,12 +2422,27 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setMinimalHorizontalAlign(align: MinimalHorizontalAlign) {
-        _uiState.update { it.copy(minimalHorizontalAlign = align) }
+        val f = when (align) {
+            MinimalHorizontalAlign.LEFT -> 0f
+            MinimalHorizontalAlign.CENTER -> 0.5f
+            MinimalHorizontalAlign.RIGHT -> 1f
+        }
+        _uiState.update {
+            it.copy(
+                minimalHorizontalAlign = align,
+                minimalHorizontalAlignFraction = f
+            )
+        }
         persistCurrentState()
     }
 
     fun setMinimalAlignFromBottom(fromBottom: Boolean) {
-        _uiState.update { it.copy(minimalAlignFromBottom = fromBottom) }
+        _uiState.update {
+            it.copy(
+                minimalAlignFromBottom = fromBottom,
+                minimalVerticalAlignFraction = if (fromBottom) 1f else 0f
+            )
+        }
         persistCurrentState()
     }
 
@@ -2423,6 +2517,26 @@ class LauncherController private constructor(private val appContext: Application
     fun setIconShape(shape: AppIconShape) {
         _uiState.update { it.copy(iconShape = shape) }
         persistCurrentState()
+    }
+
+    fun setWorkIconShape(shape: AppIconShape) {
+        _uiState.update { it.copy(workIconShape = shape) }
+        persistCurrentState()
+    }
+
+    fun setWorkIconShapeSameAsPersonal(sameAsPersonal: Boolean) {
+        _uiState.update { it.copy(workIconShapeSameAsPersonal = sameAsPersonal) }
+        persistCurrentState()
+    }
+
+    fun setCaffeineEnabled(enabled: Boolean) {
+        CaffeineController.setEnabled(appContext, enabled)
+        _uiState.update { it.copy(caffeineEnabled = enabled) }
+    }
+
+    fun setCaffeineTimeoutMinutes(minutes: Int) {
+        CaffeineController.setTimeoutMinutes(appContext, minutes)
+        _uiState.update { it.copy(caffeineTimeoutMinutes = CaffeineController.state.value.timeoutMinutes) }
     }
 
     fun setUseThemedIcons(enabled: Boolean) {
@@ -2825,6 +2939,7 @@ class LauncherController private constructor(private val appContext: Application
                         horizontalLabelStyle = data.horizontalLabelStyle,
                         verticalLabelStyle = data.verticalLabelStyle,
                         categoriesLabelStyle = data.categoriesLabelStyle,
+                        categoryAppsLabelStyle = data.categoryAppsLabelStyle,
                         tabLabelStyle = data.tabLabelStyle,
                         showDock = data.showDock,
                         showRecentApps = data.showRecentApps,
@@ -2877,6 +2992,8 @@ class LauncherController private constructor(private val appContext: Application
                         minimalTwoColumns = data.minimalTwoColumns,
                         minimalHorizontalAlign = data.minimalHorizontalAlign,
                         minimalAlignFromBottom = data.minimalAlignFromBottom,
+                        minimalHorizontalAlignFraction = data.minimalHorizontalAlignFraction,
+                        minimalVerticalAlignFraction = data.minimalVerticalAlignFraction,
                         minimalLabelSizeSp = data.minimalLabelSizeSp,
                         minimalTextColorMode = data.minimalTextColorMode,
                         minimalCustomTextColor = data.minimalCustomTextColor,
@@ -2884,6 +3001,8 @@ class LauncherController private constructor(private val appContext: Application
                         drawerFilterIntensityPercent = data.drawerFilterIntensityPercent,
                         drawerFilterCustomColor = data.drawerFilterCustomColor,
                         iconShape = data.iconShape,
+                        workIconShape = data.workIconShape,
+                        workIconShapeSameAsPersonal = data.workIconShapeSameAsPersonal,
                         useThemedIcons = data.useThemedIcons,
                         fontStyle = data.fontStyle,
                         enableBlurBehindOverlays = data.enableBlurBehindOverlays,
@@ -3105,6 +3224,7 @@ class LauncherController private constructor(private val appContext: Application
         horizontalLabelStyle = s.horizontalLabelStyle,
         verticalLabelStyle = s.verticalLabelStyle,
         categoriesLabelStyle = s.categoriesLabelStyle,
+        categoryAppsLabelStyle = s.categoryAppsLabelStyle,
         tabLabelStyle = s.tabLabelStyle,
         showDock = s.showDock,
         showRecentApps = s.showRecentApps,
@@ -3157,6 +3277,8 @@ class LauncherController private constructor(private val appContext: Application
         minimalTwoColumns = s.minimalTwoColumns,
         minimalHorizontalAlign = s.minimalHorizontalAlign,
         minimalAlignFromBottom = s.minimalAlignFromBottom,
+        minimalHorizontalAlignFraction = s.minimalHorizontalAlignFraction,
+        minimalVerticalAlignFraction = s.minimalVerticalAlignFraction,
         minimalLabelSizeSp = s.minimalLabelSizeSp,
         minimalTextColorMode = s.minimalTextColorMode,
         minimalCustomTextColor = s.minimalCustomTextColor,
@@ -3164,6 +3286,8 @@ class LauncherController private constructor(private val appContext: Application
         drawerFilterIntensityPercent = s.drawerFilterIntensityPercent,
         drawerFilterCustomColor = s.drawerFilterCustomColor,
         iconShape = s.iconShape,
+        workIconShape = s.workIconShape,
+        workIconShapeSameAsPersonal = s.workIconShapeSameAsPersonal,
         useThemedIcons = s.useThemedIcons,
         fontStyle = s.fontStyle,
         enableBlurBehindOverlays = s.enableBlurBehindOverlays,
