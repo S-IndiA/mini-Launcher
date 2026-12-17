@@ -111,7 +111,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -147,22 +149,26 @@ import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherInputValidator
+import com.minimal.launcher.data.PageIndicatorStyle
+import com.minimal.launcher.data.TabRailAlignment
 import com.minimal.launcher.data.WorkProfileDisplayMode
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.CategoryIcons
 import com.minimal.launcher.ui.components.DragGhostPill
+import com.minimal.launcher.ui.components.DrawerBackgroundLayer
 import com.minimal.launcher.ui.components.FolderAddAppsButton
 import com.minimal.launcher.ui.components.FolderAddAppsDialog
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LayoutModeIcon
-import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.HairlineBorder
+import com.minimal.launcher.ui.theme.LocalAdaptiveLabelSpec
 import com.minimal.launcher.ui.theme.LocalComponentSurfaceConfig
 import com.minimal.launcher.ui.theme.LocalLauncherIsDark
 import com.minimal.launcher.ui.theme.PureBlack
 import com.minimal.launcher.ui.theme.SurfaceDark
 import com.minimal.launcher.ui.theme.SurfaceElevated
+import com.minimal.launcher.ui.theme.rememberDrawerAdaptiveLabelSpec
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
@@ -231,7 +237,7 @@ fun AppDrawerScreen(
     onOpenAppInfo: (String) -> Unit,
     onUninstallApp: (String) -> Unit,
     onCycleDrawerStyle: () -> Unit = {},
-    onToggleMinimalMode: (Boolean) -> Unit = {},
+    onTabPageChanged: (Int, String) -> Unit = { _, _ -> },
     onCreateDrawerFolder: (String, Set<String>, String?) -> Unit = { _, _, _ -> },
     onRenameDrawerFolder: (String, String) -> Unit = { _, _ -> },
     onDeleteDrawerFolder: (String) -> Unit = {},
@@ -332,12 +338,16 @@ fun AppDrawerScreen(
     val drawerHaptic = LocalHapticFeedback.current
 
     val zoomProgress by animateFloatAsState(
-        targetValue = if (activeDrag != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 190),
+        targetValue = if ((isDrawerEditMode && uiState.expandedCategoryId == null && openedDrawerFolderId == null) || activeDrag != null) {
+            1f
+        } else {
+            0f
+        },
+        animationSpec = tween(durationMillis = 200),
         label = "drawer_zoom_out"
     )
-    val drawerScale = 1f - 0.24f * zoomProgress
-    val drawerShiftYPx = with(density) { (38.dp * zoomProgress).toPx() }
+    val drawerScale = 1f - 0.16f * zoomProgress
+    val drawerShiftYPx = with(density) { (18.dp * zoomProgress).toPx() }
 
     val tabGroups = remember(
         uiState.visibleApps,
@@ -350,11 +360,25 @@ fun AppDrawerScreen(
     ) {
         if (uiState.drawerStyle == AppDrawerStyle.TAB) uiState.tabCategoryGroups() else emptyList()
     }
+    val initialTabIndex = remember(uiState.rememberLastOpenTab, uiState.lastOpenTabId, uiState.lastOpenTabIndex, tabGroups) {
+        if (!uiState.rememberLastOpenTab || tabGroups.isEmpty()) {
+            0
+        } else {
+            val byId = uiState.lastOpenTabId?.let { targetId ->
+                tabGroups.indexOfFirst { it.category.id == targetId }
+            } ?: -1
+            if (byId >= 0) byId else uiState.lastOpenTabIndex.coerceIn(0, tabGroups.lastIndex)
+        }
+    }
     val tabListStates = remember { mutableMapOf<String, LazyListState>() }
-    val tabPagerState = rememberPagerState(pageCount = { tabGroups.size.coerceAtLeast(1) })
+    val tabPagerState = rememberPagerState(
+        initialPage = initialTabIndex,
+        pageCount = { tabGroups.size.coerceAtLeast(1) }
+    )
     var pendingTabCategoryId by remember { mutableStateOf<String?>(null) }
+    var initializedRememberedTab by remember(uiState.drawerStyle) { mutableStateOf(false) }
 
-    LaunchedEffect(tabGroups, pendingTabCategoryId, pendingCreatedTabName) {
+    LaunchedEffect(tabGroups, pendingTabCategoryId, pendingCreatedTabName, uiState.rememberLastOpenTab) {
         val targetName = pendingCreatedTabName
         val targetId = pendingTabCategoryId
         if (targetName != null) {
@@ -371,8 +395,27 @@ fun AppDrawerScreen(
                 tabPagerState.scrollToPage(targetIdx)
             }
             pendingTabCategoryId = null
+        } else if (!initializedRememberedTab && tabGroups.isNotEmpty()) {
+            initializedRememberedTab = true
+            val desiredIdx = if (uiState.rememberLastOpenTab) {
+                val byId = uiState.lastOpenTabId?.let { id ->
+                    tabGroups.indexOfFirst { it.category.id == id }
+                } ?: -1
+                if (byId >= 0) byId else uiState.lastOpenTabIndex.coerceIn(0, tabGroups.lastIndex)
+            } else {
+                0
+            }
+            if (tabPagerState.currentPage != desiredIdx) {
+                tabPagerState.scrollToPage(desiredIdx)
+            }
         } else if (tabGroups.isNotEmpty() && tabPagerState.currentPage >= tabGroups.size) {
             tabPagerState.scrollToPage(tabGroups.lastIndex)
+        }
+    }
+    LaunchedEffect(tabPagerState.settledPage, tabGroups, uiState.drawerStyle) {
+        if (uiState.drawerStyle == AppDrawerStyle.TAB && tabGroups.isNotEmpty()) {
+            val idx = tabPagerState.settledPage.coerceIn(0, tabGroups.lastIndex)
+            onTabPageChanged(idx, tabGroups[idx].category.id)
         }
     }
 
@@ -636,7 +679,7 @@ fun AppDrawerScreen(
     }
 
     val handleAppTap: (InstalledApp) -> Unit = { app ->
-        if (isSelectionMode) {
+        if (isDrawerEditMode || isSelectionMode) {
             selectedPackages = if (app.packageName in selectedPackages) {
                 selectedPackages - app.packageName
             } else {
@@ -734,12 +777,26 @@ fun AppDrawerScreen(
         LauncherInputValidator.sanitizeOpaqueColorArgb(uiState.drawerFilterCustomColor)
     )
 
+    val drawerLabelStyle = uiState.labelStyleForDrawer(uiState.drawerStyle)
+    val drawerLabelSpec = rememberDrawerAdaptiveLabelSpec(
+        style = drawerLabelStyle,
+        backgroundSource = uiState.drawerBackgroundSource,
+        backgroundColorArgb = uiState.drawerBackgroundColor,
+        drawerImageRevision = uiState.drawerBackgroundImageRevision,
+        homeWallpaperId = uiState.wallpaperId,
+        homeWallpaperRevision = uiState.wallpaperRevision,
+        filter = uiState.drawerBackgroundFilter,
+        filterIntensityPercent = uiState.drawerFilterIntensityPercent,
+        filterCustomColorArgb = uiState.drawerFilterCustomColor
+    )
+
     CompositionLocalProvider(
         LocalDrawerTouchTracker provides touchTracker,
         LocalDrawerDraggingPackages provides activeDrag?.packagesToMove.orEmpty(),
         LocalDrawerSelectedPackages provides selectedPackages,
         LocalDrawerEditMode provides isDrawerEditMode,
-        LocalDrawerShowLabels provides uiState.showDrawerLabels,
+        LocalDrawerShowLabels provides drawerLabelStyle.showLabels,
+        LocalAdaptiveLabelSpec provides drawerLabelSpec,
         LocalDrawerPopupHandler provides { app, anchorRect ->
             appPopupMenu = AppPopupMenuState(app = app, anchorInRoot = anchorRect)
         },
@@ -776,10 +833,12 @@ fun AppDrawerScreen(
                     else Modifier
                 )
         ) {
-            WallpaperBackground(
-                wallpaper = wallpaper,
-                revision = uiState.wallpaperRevision,
-                rawWallpaper = true,
+            DrawerBackgroundLayer(
+                source = uiState.drawerBackgroundSource,
+                solidColorArgb = uiState.drawerBackgroundColor,
+                drawerImageRevision = uiState.drawerBackgroundImageRevision,
+                fallbackWallpaper = wallpaper,
+                fallbackWallpaperRevision = uiState.wallpaperRevision,
                 monochromeIntensity = monochromeStrength,
                 blurRadiusDp = frostedBlurDp
             )
@@ -986,81 +1045,97 @@ fun AppDrawerScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                     contentDescription = "Back to Home",
-                                    tint = TextSecondary
+                                    tint = drawerLabelSpec.textColor
                                 )
                             }
 
-                            OutlinedTextField(
-                                value = uiState.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                placeholder = {
-                                    Text(
-                                        text = "Search apps",
-                                        color = TextMuted
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = null,
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (uiState.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { onSearchQueryChange("") }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Close,
-                                                contentDescription = "Clear search",
-                                                tint = TextMuted,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = {
-                                        val q = uiState.searchQuery.trim()
-                                        if (q.isNotEmpty()) {
-                                            val topApp = uiState.searchableApps.firstOrNull {
-                                                it.label.contains(q, ignoreCase = true)
+                            if (isDrawerEditMode) {
+                                Text(
+                                    text = "Edit App Drawer · Tap Done or Back",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        shadow = drawerLabelSpec.shadow
+                                    ),
+                                    color = drawerLabelSpec.textColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 8.dp)
+                                )
+                            } else {
+                                OutlinedTextField(
+                                    value = uiState.searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    placeholder = {
+                                        Text(
+                                            text = "Search apps",
+                                            color = TextMuted
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Search,
+                                            contentDescription = null,
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (uiState.searchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = "Clear search",
+                                                    tint = TextMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
                                             }
-                                            if (topApp != null) {
-                                                onLaunchApp(topApp)
-                                            } else {
-                                                val webSearchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
-                                                    putExtra("query", q)
+                                        }
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            val q = uiState.searchQuery.trim()
+                                            if (q.isNotEmpty()) {
+                                                val topApp = uiState.searchableApps.firstOrNull {
+                                                    it.label.contains(q, ignoreCase = true)
                                                 }
-                                                runCatching {
-                                                    drawerContext.startActivity(webSearchIntent)
-                                                }.onFailure {
+                                                if (topApp != null) {
+                                                    onLaunchApp(topApp)
+                                                } else {
+                                                    val webSearchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                                                        putExtra("query", q)
+                                                    }
                                                     runCatching {
-                                                        drawerContext.startActivity(
-                                                            Intent(
-                                                                Intent.ACTION_VIEW,
-                                                                Uri.parse("https://duckduckgo.com/?q=${Uri.encode(q)}")
+                                                        drawerContext.startActivity(webSearchIntent)
+                                                    }.onFailure {
+                                                        runCatching {
+                                                            drawerContext.startActivity(
+                                                                Intent(
+                                                                    Intent.ACTION_VIEW,
+                                                                    Uri.parse("https://duckduckgo.com/?q=${Uri.encode(q)}")
+                                                                )
                                                             )
-                                                        )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                                ),
-                                shape = CircleShape,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = resolveComponentContainerColor(),
-                                    unfocusedContainerColor = resolveComponentContainerColor(),
-                                    focusedBorderColor = AccentWhite,
-                                    unfocusedBorderColor = HairlineBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
-                                ),
-                                modifier = Modifier.weight(1f)
-                            )
+                                    ),
+                                    shape = CircleShape,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = resolveComponentContainerColor(),
+                                        unfocusedContainerColor = resolveComponentContainerColor(),
+                                        focusedBorderColor = AccentWhite,
+                                        unfocusedBorderColor = HairlineBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
 
                             Spacer(modifier = Modifier.width(8.dp))
 
@@ -1230,7 +1305,7 @@ fun AppDrawerScreen(
                                     apps = rowApps,
                                     columns = searchColumns,
                                     iconSize = effectiveBaseIconSize,
-                                    showLabels = uiState.showDrawerLabels,
+                                    showLabels = drawerLabelStyle.showLabels,
                                     selectedPackages = selectedPackages,
                                     isSelectionMode = isSelectionMode,
                                     onTapApp = handleAppTap,
@@ -1348,7 +1423,7 @@ fun AppDrawerScreen(
                         RecentAppsDrawerRow(
                             apps = uiState.recentApps.take(drawerCols.coerceIn(3, 6)),
                             iconSize = effectiveBaseIconSize.coerceAtMost(54.dp),
-                            showLabels = uiState.showDrawerLabels,
+                            showLabels = drawerLabelStyle.showLabels,
                             suppressForMorph = suppressRecentAppsForMorph,
                             selectedPackages = selectedPackages,
                             isSelectionMode = isSelectionMode,
@@ -1407,34 +1482,55 @@ fun AppDrawerScreen(
                     }
                     when (uiState.drawerStyle) {
                         AppDrawerStyle.VERTICAL_GRID -> {
-                            Column(modifier = Modifier.weight(1f)) {
-                                BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                                    val cellWidthDp = maxWidth / drawerCols
-                                    val cellHeightDp = maxHeight / drawerRows
-                                    val labelReserveDp = if (uiState.showDrawerLabels) 26.dp else 8.dp
+                            val showFastScroll = uiState.verticalFastScrollbar && !selectedWorkTab && hvSlots.isNotEmpty()
+                            val chunkedRows = remember(hvSlots, drawerCols) { hvSlots.chunked(drawerCols) }
+                            val fastScrollIndexMap = remember(chunkedRows) {
+                                buildMap<Char, Int> {
+                                    chunkedRows.forEachIndexed { rowIdx, row ->
+                                        val firstLabel = when (val first = row.firstOrNull()) {
+                                            is HvSlotItem.App -> first.app.label
+                                            is HvSlotItem.Folder -> first.folder.name
+                                            null -> ""
+                                        }.trim()
+                                        val ch = firstLabel.firstOrNull()?.uppercaseChar()
+                                        val keyChar = if (ch != null && ch in 'A'..'Z') ch else '#'
+                                        if (keyChar !in this) {
+                                            put(keyChar, rowIdx)
+                                        }
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                    val contentWidth = if (showFastScroll) (maxWidth - 26.dp).coerceAtLeast(120.dp) else maxWidth
+                                    val cellWidthDp = contentWidth / drawerCols
+                                    val labelReserveDp = if (drawerLabelStyle.showLabels) {
+                                        (drawerLabelStyle.labelSizeSp + 14).dp
+                                    } else {
+                                        8.dp
+                                    }
+                                    val rowHeightDp = (cellWidthDp + labelReserveDp * 0.45f).coerceAtLeast(68.dp)
                                     val effectiveIconSize = minOf(
                                         effectiveBaseIconSize,
                                         (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
-                                        (cellHeightDp - labelReserveDp).coerceAtLeast(16.dp)
+                                        (rowHeightDp - labelReserveDp).coerceAtLeast(16.dp)
                                     )
                                     LazyColumn(
                                         state = listState,
                                         userScrollEnabled = activeDrag == null && activeHvFolderDrag == null,
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(
-                                            uiState.spacingConfig.drawer.itemRowSpacingDp.dp,
-                                            listAlignment
-                                        )
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(end = if (showFastScroll) 24.dp else 0.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp, listAlignment)
                                     ) {
-                                        items(hvSlots.chunked(drawerCols)) { rowEntries ->
+                                        items(chunkedRows) { rowEntries ->
                                             DrawerMixedGridRow(
                                                 entries = rowEntries,
                                                 columns = drawerCols,
                                                 iconSize = effectiveIconSize,
-                                                rowHeight = cellHeightDp,
-                                                minimalMode = false,
-                                                showLabels = uiState.showDrawerLabels,
-                                                colSpacingDp = uiState.spacingConfig.drawer.itemColSpacingDp.dp,
+                                                rowHeight = rowHeightDp,
+                                                showLabels = drawerLabelStyle.showLabels,
+                                                colSpacingDp = 6.dp,
                                                 selectedPackages = selectedPackages,
                                                 isSelectionMode = isSelectionMode,
                                                 isEditMode = isDrawerEditMode,
@@ -1489,6 +1585,57 @@ fun AppDrawerScreen(
                                         }
                                     }
                                 }
+                                if (showFastScroll) {
+                                    val letters = remember { listOf('#') + ('A'..'Z').toList() }
+                                    var railOriginY by remember { mutableStateOf(0f) }
+                                    var railHeightPx by remember { mutableStateOf(1f) }
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .width(22.dp)
+                                            .fillMaxHeight(0.86f)
+                                            .onGloballyPositioned { coords ->
+                                                railOriginY = coords.positionInRoot().y
+                                                railHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
+                                            }
+                                            .pointerInput(fastScrollIndexMap, chunkedRows.size) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                                    touchTracker.isChildHoldingOrDragging = true
+                                                    fun jumpToY(localY: Float) {
+                                                        val fraction = (localY / railHeightPx).coerceIn(0f, 0.999f)
+                                                        val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                                                        val ch = letters[idx]
+                                                        val targetRow = fastScrollIndexMap[ch]
+                                                            ?: ((fraction * chunkedRows.lastIndex.coerceAtLeast(0)).roundToInt())
+                                                        drawerScope.launch {
+                                                            listState.scrollToItem(targetRow.coerceIn(0, chunkedRows.lastIndex.coerceAtLeast(0)))
+                                                        }
+                                                    }
+                                                    jumpToY(down.position.y)
+                                                    while (true) {
+                                                        val ev = awaitPointerEvent()
+                                                        val change = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                        if (!change.pressed) break
+                                                        change.consume()
+                                                        jumpToY(change.position.y)
+                                                    }
+                                                    touchTracker.isChildHoldingOrDragging = false
+                                                }
+                                            },
+                                        verticalArrangement = Arrangement.SpaceEvenly,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        letters.forEach { ch ->
+                                            val hasItems = ch in fastScrollIndexMap
+                                            Text(
+                                                text = ch.toString(),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = if (hasItems) drawerLabelSpec.textColor else drawerLabelSpec.textColor.copy(alpha = 0.32f)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1497,7 +1644,13 @@ fun AppDrawerScreen(
                             val pages = remember(hvSlots, appsPerPage) {
                                 hvSlots.chunked(appsPerPage).ifEmpty { listOf(emptyList()) }
                             }
-                            val horizontalPagerState = rememberPagerState(pageCount = { pages.size })
+                            val loopEnabled = uiState.horizontalLoopPages && pages.size > 1 && activeDrag == null && activeHvFolderDrag == null
+                            val virtualPageCount = if (loopEnabled) pages.size * 200 else pages.size
+                            val initialPage = if (loopEnabled) pages.size * 100 else 0
+                            val horizontalPagerState = rememberPagerState(
+                                initialPage = initialPage,
+                                pageCount = { virtualPageCount }
+                            )
 
                             Column(
                                 modifier = Modifier
@@ -1511,7 +1664,11 @@ fun AppDrawerScreen(
                                 ) {
                                     val cellWidthDp = maxWidth / drawerCols
                                     val cellHeightDp = maxHeight / drawerRows
-                                    val labelReserveDp = if (uiState.showDrawerLabels) 26.dp else 8.dp
+                                    val labelReserveDp = if (drawerLabelStyle.showLabels) {
+                                        (drawerLabelStyle.labelSizeSp + 14).dp
+                                    } else {
+                                        8.dp
+                                    }
                                     val effectiveIconSize = minOf(
                                         effectiveBaseIconSize,
                                         (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
@@ -1522,13 +1679,11 @@ fun AppDrawerScreen(
                                         userScrollEnabled = activeDrag == null && activeHvFolderDrag == null,
                                         modifier = Modifier.fillMaxSize()
                                     ) { pageIdx ->
-                                        val pageEntries = pages.getOrElse(pageIdx) { emptyList() }
+                                        val actualPageIdx = if (pages.isNotEmpty()) pageIdx % pages.size else 0
+                                        val pageEntries = pages.getOrElse(actualPageIdx) { emptyList() }
                                         Column(
                                             modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.spacedBy(
-                                                uiState.spacingConfig.drawer.itemRowSpacingDp.dp,
-                                                listAlignment
-                                            )
+                                            verticalArrangement = Arrangement.spacedBy(4.dp, listAlignment)
                                         ) {
                                             pageEntries.chunked(drawerCols).forEach { rowEntries ->
                                                 DrawerMixedGridRow(
@@ -1536,9 +1691,8 @@ fun AppDrawerScreen(
                                                     columns = drawerCols,
                                                     iconSize = effectiveIconSize,
                                                     rowHeight = cellHeightDp,
-                                                    minimalMode = false,
-                                                    showLabels = uiState.showDrawerLabels,
-                                                    colSpacingDp = uiState.spacingConfig.drawer.itemColSpacingDp.dp,
+                                                    showLabels = drawerLabelStyle.showLabels,
+                                                    colSpacingDp = 6.dp,
                                                     selectedPackages = selectedPackages,
                                                     isSelectionMode = isSelectionMode,
                                                     isEditMode = isDrawerEditMode,
@@ -1595,25 +1749,54 @@ fun AppDrawerScreen(
                                     }
                                 }
 
-                                if (pages.size > 1) {
+                                if (pages.size > 1 && uiState.horizontalPageIndicatorStyle != PageIndicatorStyle.HIDDEN) {
+                                    val currentActualPage = (horizontalPagerState.currentPage % pages.size).coerceIn(0, pages.lastIndex)
+                                    val dotTint = drawerLabelSpec.textColor
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        repeat(pages.size) { idx ->
-                                            val active = horizontalPagerState.currentPage == idx
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(horizontal = 4.dp)
-                                                    .size(if (active) 7.dp else 5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (active) AccentWhite else TextMuted.copy(alpha = 0.5f)
+                                    when (uiState.horizontalPageIndicatorStyle) {
+                                        PageIndicatorStyle.DOTS -> {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                repeat(pages.size) { idx ->
+                                                    val active = currentActualPage == idx
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 4.dp)
+                                                            .size(if (active) 7.dp else 5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (active) dotTint else dotTint.copy(alpha = 0.42f)
+                                                            )
                                                     )
-                                            )
+                                                }
+                                            }
                                         }
+                                        PageIndicatorStyle.LINE -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 48.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                repeat(pages.size) { idx ->
+                                                    val active = currentActualPage == idx
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(if (active) 4.dp else 2.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (active) dotTint else dotTint.copy(alpha = 0.30f)
+                                                            )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        PageIndicatorStyle.HIDDEN -> Unit
                                     }
                                 }
                             }
@@ -1673,7 +1856,7 @@ fun AppDrawerScreen(
                                                                 iconSize = effectiveBaseIconSize,
                                                                 folderAlpha = folderAlpha,
                                                                 isWorkFolder = category.id == "work",
-                                                                showLabels = uiState.showDrawerLabels,
+                                                                showLabels = drawerLabelStyle.showLabels,
                                                                 isEditMode = isDrawerEditMode,
                                                                 isHighlighted = highlightedCategoryId == category.id ||
                                                                     hoveredReorderCategoryId == category.id,
@@ -1745,7 +1928,7 @@ fun AppDrawerScreen(
                                                         apps = rowApps,
                                                         columns = 4,
                                                         iconSize = effectiveBaseIconSize,
-                                                        showLabels = uiState.showDrawerLabels,
+                                                        showLabels = drawerLabelStyle.showLabels,
                                                         selectedPackages = selectedPackages,
                                                         isSelectionMode = isSelectionMode,
                                                         onTapApp = handleAppTap,
@@ -1780,132 +1963,20 @@ fun AppDrawerScreen(
                                     )
                                 }
                             } else {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                ) {
-                                    HorizontalPager(
-                                        state = tabPagerState,
-                                        userScrollEnabled = activeDrag == null,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                    ) { pageIdx ->
-                                        val group = tabGroups.getOrNull(pageIdx)
-                                        if (group != null) {
-                                            val pageListState = rememberLazyListState()
-                                            LaunchedEffect(group.category.id, pageListState) {
-                                                tabListStates[group.category.id] = pageListState
-                                            }
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(bottom = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    if (group.category.id == "work") {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.WorkOutline,
-                                                            contentDescription = "Work profile",
-                                                            tint = AccentWhite,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                    }
-                                                    Text(
-                                                        text = group.category.name,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = TextPrimary,
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .then(
-                                                                if (isDrawerEditMode) {
-                                                                    Modifier.combinedClickable(
-                                                                        onClick = {},
-                                                                        onLongClick = {
-                                                                            drawerHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                            selectedFolderForMenu = group.category
-                                                                        }
-                                                                    )
-                                                                } else {
-                                                                    Modifier
-                                                                }
-                                                            )
-                                                            .padding(vertical = 2.dp),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "${group.apps.size}",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = TextMuted
-                                                    )
-                                                    if (isDrawerEditMode) {
-                                                        Spacer(modifier = Modifier.width(8.dp))
-                                                        FolderAddAppsButton(
-                                                            onClick = { categoryPendingAddApps = group.category }
-                                                        )
-                                                    }
-                                                }
-
-                                                BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                                                    val cellWidthDp = maxWidth / tabColumns
-                                                    val cellHeightDp = maxHeight / drawerRows
-                                                    val labelReserveDp = if (uiState.showDrawerLabels) 26.dp else 8.dp
-                                                    val effectiveTabIconSize = minOf(
-                                                        effectiveBaseIconSize,
-                                                        (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
-                                                        (cellHeightDp - labelReserveDp).coerceAtLeast(16.dp)
-                                                    )
-                                                    LazyColumn(
-                                                        state = pageListState,
-                                                        userScrollEnabled = activeDrag == null,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                        verticalArrangement = Arrangement.spacedBy(0.dp, listAlignment)
-                                                    ) {
-                                                        items(group.apps.chunked(tabColumns)) { rowApps ->
-                                                            AppGridRow(
-                                                                apps = rowApps,
-                                                                columns = tabColumns,
-                                                                iconSize = effectiveTabIconSize,
-                                                                rowHeight = cellHeightDp,
-                                                                showLabels = uiState.showDrawerLabels,
-                                                                minimalMode = false,
-                                                                selectedPackages = selectedPackages,
-                                                                isSelectionMode = isSelectionMode,
-                                                                onTapApp = handleAppTap,
-                                                                onSelectApp = handleSelectApp,
-                                                                onDragStart = handleStartDrag,
-                                                                onDragMove = { rootPos ->
-                                                                    activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
-                                                                },
-                                                                onDragEnd = finishDrawerDrag
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (uiState.unknownCategoryApps.isNotEmpty() && !isSelectionMode && activeDrag == null) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        UnknownAppsOrganizeBanner(
-                                            count = uiState.unknownCategoryApps.size,
-                                            onClick = { showOrganizeUnknownDialog = true }
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    CategoryBottomTabBar(
+                                var railExpanded by remember(uiState.tabRailCollapsible) {
+                                    mutableStateOf(!uiState.tabRailCollapsible)
+                                }
+                                val renderTabRail: @Composable () -> Unit = {
+                                    VerticalTabWheelRail(
                                         groups = tabGroups,
                                         selectedIndex = tabPagerState.currentPage.coerceIn(0, tabGroups.lastIndex),
                                         railAlpha = railAlpha,
+                                        collapsible = uiState.tabRailCollapsible,
+                                        expanded = !uiState.tabRailCollapsible || railExpanded,
+                                        isRightSide = uiState.tabRailAlignment == TabRailAlignment.RIGHT,
                                         hoveredCategoryId = hoveredFolderId,
                                         isEditMode = isDrawerEditMode,
+                                        onToggleExpanded = { railExpanded = !railExpanded },
                                         onTabCoordsChanged = { catId, coords ->
                                             val inner = drawerInnerCoords
                                             tabFolderBounds[catId] = if (inner != null) {
@@ -1916,6 +1987,7 @@ fun AppDrawerScreen(
                                         },
                                         onSelectIndex = { idx ->
                                             drawerScope.launch { tabPagerState.animateScrollToPage(idx) }
+                                            if (uiState.tabRailCollapsible) railExpanded = false
                                         },
                                         onScrubIndex = { idx ->
                                             if (idx != tabPagerState.currentPage) {
@@ -1935,6 +2007,142 @@ fun AppDrawerScreen(
                                         }
                                     )
                                 }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (uiState.tabRailAlignment == TabRailAlignment.LEFT) {
+                                        renderTabRail()
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    ) {
+                                        HorizontalPager(
+                                            state = tabPagerState,
+                                            userScrollEnabled = activeDrag == null,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        ) { pageIdx ->
+                                            val group = tabGroups.getOrNull(pageIdx)
+                                            if (group != null) {
+                                                val pageListState = rememberLazyListState()
+                                                LaunchedEffect(group.category.id, pageListState) {
+                                                    tabListStates[group.category.id] = pageListState
+                                                }
+                                                Column(modifier = Modifier.fillMaxSize()) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(bottom = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        if (group.category.id == "work") {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.WorkOutline,
+                                                                contentDescription = "Work profile",
+                                                                tint = drawerLabelSpec.textColor,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                        }
+                                                        Text(
+                                                            text = group.category.name,
+                                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                                shadow = drawerLabelSpec.shadow
+                                                            ),
+                                                            color = drawerLabelSpec.textColor,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .then(
+                                                                    if (isDrawerEditMode) {
+                                                                        Modifier.combinedClickable(
+                                                                            onClick = {},
+                                                                            onLongClick = {
+                                                                                drawerHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                                selectedFolderForMenu = group.category
+                                                                            }
+                                                                        )
+                                                                    } else {
+                                                                        Modifier
+                                                                    }
+                                                                )
+                                                                .padding(vertical = 2.dp),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = "${group.apps.size}",
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = drawerLabelSpec.textColor.copy(alpha = 0.72f)
+                                                        )
+                                                        if (isDrawerEditMode) {
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            FolderAddAppsButton(
+                                                                onClick = { categoryPendingAddApps = group.category }
+                                                            )
+                                                        }
+                                                    }
+
+                                                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                                                        val cellWidthDp = maxWidth / tabColumns
+                                                        val cellHeightDp = maxHeight / drawerRows
+                                                        val labelReserveDp = if (drawerLabelStyle.showLabels) {
+                                                            (drawerLabelStyle.labelSizeSp + 14).dp
+                                                        } else {
+                                                            8.dp
+                                                        }
+                                                        val effectiveTabIconSize = minOf(
+                                                            effectiveBaseIconSize,
+                                                            (cellWidthDp - 8.dp).coerceAtLeast(16.dp),
+                                                            (cellHeightDp - labelReserveDp).coerceAtLeast(16.dp)
+                                                        )
+                                                        LazyColumn(
+                                                            state = pageListState,
+                                                            userScrollEnabled = activeDrag == null,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp, listAlignment)
+                                                        ) {
+                                                            items(group.apps.chunked(tabColumns)) { rowApps ->
+                                                                AppGridRow(
+                                                                    apps = rowApps,
+                                                                    columns = tabColumns,
+                                                                    iconSize = effectiveTabIconSize,
+                                                                    rowHeight = cellHeightDp,
+                                                                    showLabels = drawerLabelStyle.showLabels,
+                                                                    selectedPackages = selectedPackages,
+                                                                    isSelectionMode = isSelectionMode,
+                                                                    onTapApp = handleAppTap,
+                                                                    onSelectApp = handleSelectApp,
+                                                                    onDragStart = handleStartDrag,
+                                                                    onDragMove = { rootPos ->
+                                                                        activeDrag = activeDrag?.copy(pointerInRoot = rootPos)
+                                                                    },
+                                                                    onDragEnd = finishDrawerDrag
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (uiState.unknownCategoryApps.isNotEmpty() && !isSelectionMode && activeDrag == null) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            UnknownAppsOrganizeBanner(
+                                                count = uiState.unknownCategoryApps.size,
+                                                onClick = { showOrganizeUnknownDialog = true }
+                                            )
+                                        }
+                                    }
+                                    if (uiState.tabRailAlignment == TabRailAlignment.RIGHT) {
+                                        renderTabRail()
+                                    }
+                                }
                             }
                         }
                     }
@@ -1946,7 +2154,7 @@ fun AppDrawerScreen(
                         RecentAppsDrawerRow(
                             apps = uiState.recentApps.take(drawerCols.coerceIn(3, 6)),
                             iconSize = effectiveBaseIconSize.coerceAtMost(54.dp),
-                            showLabels = uiState.showDrawerLabels,
+                            showLabels = drawerLabelStyle.showLabels,
                             suppressForMorph = suppressRecentAppsForMorph,
                             selectedPackages = selectedPackages,
                             isSelectionMode = isSelectionMode,
@@ -1995,8 +2203,8 @@ fun AppDrawerScreen(
                 isWorkGroup = openedCategory.id == "work",
                 canAddApps = isDrawerEditMode && openedCategory.id != "work",
                 isEditMode = isDrawerEditMode,
-                showLabels = uiState.showDrawerLabels,
-                minimalMode = false,
+                showLabels = drawerLabelStyle.showLabels,
+                swipeDownToDismiss = uiState.drawerStyle == AppDrawerStyle.FOLDERS,
                 transparencyPercent = uiState.drawerTransparencyPercent,
                 containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
                 gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
@@ -2016,7 +2224,7 @@ fun AppDrawerScreen(
                     if (isDrawerEditMode) selectedFolderForMenu = openedCategory
                 },
                 onTapApp = { app ->
-                    if (isSelectionMode) {
+                    if (isDrawerEditMode || isSelectionMode) {
                         handleAppTap(app)
                     } else {
                         onToggleCategory(openedCategory.id)
@@ -2049,8 +2257,8 @@ fun AppDrawerScreen(
                 isWorkGroup = isWorkFolder,
                 canAddApps = isDrawerEditMode && !isWorkFolder,
                 isEditMode = isDrawerEditMode,
-                showLabels = uiState.showDrawerLabels,
-                minimalMode = false,
+                showLabels = drawerLabelStyle.showLabels,
+                swipeDownToDismiss = false,
                 transparencyPercent = uiState.drawerTransparencyPercent,
                 containerPaddingDp = uiState.spacingConfig.folder.containerPaddingDp.dp,
                 gridSpacingDp = uiState.spacingConfig.folder.internalGridSpacingDp.dp,
@@ -2070,7 +2278,7 @@ fun AppDrawerScreen(
                     if (isDrawerEditMode && !isWorkFolder) drawerFolderToRename = openedDrawerFolder
                 },
                 onTapApp = { app ->
-                    if (isSelectionMode) {
+                    if (isDrawerEditMode || isSelectionMode) {
                         handleAppTap(app)
                     } else {
                         openedDrawerFolderId = null
@@ -3801,22 +4009,27 @@ private fun LibraryCabinetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
+                val cabinetLabelSpec = LocalAdaptiveLabelSpec.current
                 if (isWorkFolder) {
                     Icon(
                         imageVector = Icons.Outlined.WorkOutline,
                         contentDescription = null,
-                        tint = AccentWhite,
+                        tint = if (isDropTargetHovered) AccentWhite else cabinetLabelSpec.textColor,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isDropTargetHovered) AccentWhite else TextPrimary,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = cabinetLabelSpec.fontSizeSp.sp,
+                        shadow = cabinetLabelSpec.shadow
+                    ),
+                    color = if (isDropTargetHovered) AccentWhite else cabinetLabelSpec.textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.zIndex(1f)
                 )
             }
         }
@@ -3960,7 +4173,7 @@ private fun AppDrawerGestureContainer(
                             if (change == null || !change.pressed) {
                                 if (dragging) {
                                     currentOnDragEnd()
-                                } else if (longPressArmed && !immediateDragAllowed) {
+                                } else if (longPressArmed) {
                                     change?.consume()
                                 } else if (!movedBeforeLongPress) {
                                     change?.consume()
@@ -4058,7 +4271,7 @@ private fun OpenedFolderOverlay(
     canAddApps: Boolean = true,
     isEditMode: Boolean = false,
     showLabels: Boolean = true,
-    minimalMode: Boolean = false,
+    swipeDownToDismiss: Boolean = false,
     transparencyPercent: Int = 20,
     containerPaddingDp: Dp = 20.dp,
     gridSpacingDp: Dp = 8.dp,
@@ -4081,11 +4294,52 @@ private fun OpenedFolderOverlay(
 ) {
     val haptic = LocalHapticFeedback.current
     val isDarkTheme = LocalLauncherIsDark.current
+    val labelSpec = LocalAdaptiveLabelSpec.current
+    val folderListState = rememberLazyListState()
     val overlayAlpha = ((100 - transparencyPercent.coerceIn(0, 100)) / 100f).coerceIn(0.18f, 0.94f)
     val backdropColor = when {
         hiddenForDrag -> Color.Transparent
         isDarkTheme -> Color.Black.copy(alpha = overlayAlpha)
         else -> Color(0xFFF5F5F7).copy(alpha = overlayAlpha)
+    }
+    val overlayTextColor = when {
+        overlayAlpha < 0.45f -> labelSpec.textColor
+        isDarkTheme -> Color(0xFFF4F4F5)
+        else -> Color(0xFF111111)
+    }
+    val folderSwipeDismissConnection = remember(swipeDownToDismiss, isEditMode, isSelectionMode) {
+        var accumulatedPullDown = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (swipeDownToDismiss &&
+                    !isEditMode &&
+                    !isSelectionMode &&
+                    source == NestedScrollSource.UserInput &&
+                    available.y > 0f &&
+                    consumed.y == 0f &&
+                    folderListState.firstVisibleItemIndex == 0 &&
+                    folderListState.firstVisibleItemScrollOffset == 0
+                ) {
+                    accumulatedPullDown += available.y
+                    if (accumulatedPullDown > 96f) {
+                        accumulatedPullDown = 0f
+                        onDismiss()
+                    }
+                } else {
+                    accumulatedPullDown = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                accumulatedPullDown = 0f
+                return Velocity.Zero
+            }
+        }
     }
     Box(
         modifier = Modifier
@@ -4093,6 +4347,42 @@ private fun OpenedFolderOverlay(
             .alpha(if (hiddenForDrag) 0f else 1f)
             .background(backdropColor)
             .systemBarsPadding()
+            .then(
+                if (swipeDownToDismiss && !hiddenForDrag) {
+                    Modifier.nestedScroll(folderSwipeDismissConnection)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (swipeDownToDismiss && !hiddenForDrag && !isEditMode && !isSelectionMode) {
+                    Modifier.pointerInput(category.id) {
+                        val thresholdPx = 56.dp.toPx()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var dy = 0f
+                            var dx = 0f
+                            val startedAtTop = folderListState.firstVisibleItemIndex == 0 &&
+                                folderListState.firstVisibleItemScrollOffset == 0
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (startedAtTop && dy > thresholdPx && dy > abs(dx) * 1.15f) {
+                                        onDismiss()
+                                    }
+                                    break
+                                }
+                                val d = change.positionChange()
+                                dx += d.x
+                                dy += d.y
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .then(
                 if (hiddenForDrag) {
                     Modifier
@@ -4141,7 +4431,7 @@ private fun OpenedFolderOverlay(
                             Icon(
                                 imageVector = Icons.Outlined.WorkOutline,
                                 contentDescription = "Work folder",
-                                tint = AccentWhite,
+                                tint = overlayTextColor,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -4149,7 +4439,7 @@ private fun OpenedFolderOverlay(
                             Icon(
                                 imageVector = CategoryIcons.iconFor(category),
                                 contentDescription = category.name,
-                                tint = AccentWhite,
+                                tint = overlayTextColor,
                                 modifier = Modifier.size(26.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -4158,9 +4448,10 @@ private fun OpenedFolderOverlay(
                             text = category.name,
                             style = MaterialTheme.typography.headlineLarge.copy(
                                 fontSize = 26.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                shadow = if (overlayAlpha < 0.45f) labelSpec.shadow else null
                             ),
-                            color = TextPrimary,
+                            color = overlayTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -4197,6 +4488,7 @@ private fun OpenedFolderOverlay(
                     )
                     val rowsChunked = apps.chunked(effectiveColumns)
                     LazyColumn(
+                        state = folderListState,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = 8.dp, bottom = 12.dp),
@@ -4243,54 +4535,35 @@ private fun OpenedFolderOverlay(
                                                     .semantics { contentDescription = app.label },
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
-                                                if (minimalMode) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(48.dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = app.label,
-                                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                                fontSize = 14.sp,
-                                                                fontWeight = FontWeight.Medium
-                                                            ),
-                                                            color = TextPrimary,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            textAlign = TextAlign.Center
-                                                        )
-                                                        if (isSelected) {
-                                                            SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                                        }
+                                                Box(
+                                                    modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    AppIconImage(
+                                                        drawable = app.icon,
+                                                        contentDescription = app.label,
+                                                        size = overlayIconSize,
+                                                        cacheKey = app.packageName
+                                                    )
+                                                    if (isSelected) {
+                                                        SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
                                                     }
-                                                } else {
-                                                    Box {
-                                                        AppIconImage(
-                                                            drawable = app.icon,
-                                                            contentDescription = app.label,
-                                                            size = overlayIconSize,
-                                                            cacheKey = app.packageName
-                                                        )
-                                                        if (isSelected) {
-                                                            SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                                        }
-                                                    }
-                                                    if (showLabels) {
-                                                        Spacer(modifier = Modifier.height(iconLabelGapDp))
-                                                        Text(
-                                                            text = app.label,
-                                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                                fontSize = 14.sp,
-                                                                fontWeight = FontWeight.Medium
-                                                            ),
-                                                            color = TextPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            textAlign = TextAlign.Center
-                                                        )
-                                                    }
+                                                }
+                                                if (showLabels) {
+                                                    Spacer(modifier = Modifier.height(iconLabelGapDp))
+                                                    Text(
+                                                        text = app.label,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = labelSpec.fontSizeSp.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            shadow = if (overlayAlpha < 0.45f) labelSpec.shadow else null
+                                                        ),
+                                                        color = overlayTextColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.zIndex(1f)
+                                                    )
                                                 }
                                             }
                                         }
@@ -4826,12 +5099,16 @@ private fun CreateDrawerFolderOrTabDialog(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CategoryBottomTabBar(
+private fun VerticalTabWheelRail(
     groups: List<TabCategoryGroup>,
     selectedIndex: Int,
     railAlpha: Float,
+    collapsible: Boolean = false,
+    expanded: Boolean = true,
+    isRightSide: Boolean = true,
     hoveredCategoryId: String?,
     isEditMode: Boolean = false,
+    onToggleExpanded: () -> Unit = {},
     onTabCoordsChanged: (String, LayoutCoordinates) -> Unit,
     onSelectIndex: (Int) -> Unit,
     onScrubIndex: (Int) -> Unit,
@@ -4842,9 +5119,9 @@ private fun CategoryBottomTabBar(
     val touchTracker = LocalDrawerTouchTracker.current
     val scrollState = rememberScrollState()
     val itemBounds = remember { mutableStateMapOf<Int, Rect>() }
-    var barOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var railOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var draggedTabIndex by remember { mutableStateOf<Int?>(null) }
-    var tabDragPointerX by remember { mutableStateOf(0f) }
+    var tabDragPointerY by remember { mutableStateOf(0f) }
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnScrubIndex by rememberUpdatedState(onScrubIndex)
     val currentIsEditMode by rememberUpdatedState(isEditMode)
@@ -4865,165 +5142,243 @@ private fun CategoryBottomTabBar(
         }
     }
 
+    if (collapsible && !expanded) {
+        val currentGroup = groups.getOrNull(selectedIndex)
+        Surface(
+            onClick = onToggleExpanded,
+            shape = RoundedCornerShape(20.dp),
+            color = resolveComponentContainerColor(),
+            border = resolveComponentBorder(),
+            modifier = Modifier
+                .width(34.dp)
+                .fillMaxHeight()
+                .padding(vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (currentGroup != null) {
+                    Icon(
+                        imageVector = CategoryIcons.iconFor(currentGroup.category),
+                        contentDescription = currentGroup.category.name,
+                        tint = AccentWhite,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                Icon(
+                    imageVector = Icons.Outlined.SwapHoriz,
+                    contentDescription = "Expand tabs rail",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        return
+    }
+
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = resolveComponentContainerColor(),
+        shape = RoundedCornerShape(22.dp),
+        color = resolveComponentContainerColor().copy(alpha = (railAlpha.coerceAtLeast(0.42f))),
         border = resolveComponentBorder(),
         modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
+            .width(104.dp)
+            .fillMaxHeight()
+            .padding(vertical = 4.dp)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { coords -> barOriginInRoot = coords.positionInRoot() }
-        ) {
-            val itemStepDp = 48.dp
-            val minContentWidth = maxOf(maxWidth, itemStepDp * groups.size + 16.dp)
-            Row(
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (collapsible) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onToggleExpanded)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = if (isRightSide) Arrangement.Start else Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SwapHoriz,
+                        contentDescription = "Collapse tabs rail",
+                        tint = TextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Tabs",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+                HorizontalDivider(color = HairlineBorder.copy(alpha = 0.5f))
+            }
+            Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .horizontalScroll(scrollState)
-                    .width(minContentWidth)
-                    .pointerInput(groups.size, isEditMode) {
-                        val touchSlop = viewConfiguration.touchSlop
-                        val longPressMs = viewConfiguration.longPressTimeoutMillis
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val startIdx = itemBounds.entries.firstOrNull { (_, r) ->
-                                r.contains(Offset(barOriginInRoot.x + down.position.x, r.center.y))
-                            }?.key
-                            var totalDx = 0f
-                            var scrubbing = false
-                            var reordering = false
-                            var armedForReorder = false
-                            val startTime = System.currentTimeMillis()
-                            try {
-                                while (true) {
-                                    val event = if (currentIsEditMode && !armedForReorder && !scrubbing && startIdx != null) {
-                                        val rem = (longPressMs - (System.currentTimeMillis() - startTime)).coerceAtLeast(1L)
-                                        val timed = withTimeoutOrNull(rem) { awaitPointerEvent() }
-                                        if (timed == null) {
-                                            armedForReorder = true
-                                            touchTracker?.isChildHoldingOrDragging = true
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            draggedTabIndex = startIdx
-                                            tabDragPointerX = barOriginInRoot.x + down.position.x
-                                            continue
-                                        }
-                                        timed
-                                    } else {
-                                        awaitPointerEvent()
-                                    }
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) {
-                                        val dIdx = draggedTabIndex
-                                        if (reordering && dIdx != null) {
-                                            val sourceCat = currentGroups.getOrNull(dIdx)?.category
-                                            val dropIdx = itemBounds.entries.minByOrNull { (_, rect) ->
-                                                abs(rect.center.x - tabDragPointerX)
-                                            }?.key
-                                            if (sourceCat != null && dropIdx != null && dropIdx != dIdx) {
-                                                currentOnReorderTab(sourceCat.id, dropIdx)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords -> railOriginInRoot = coords.positionInRoot() }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .pointerInput(groups.size, isEditMode) {
+                            val touchSlop = viewConfiguration.touchSlop
+                            val longPressMs = viewConfiguration.longPressTimeoutMillis
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startIdx = itemBounds.entries.firstOrNull { (_, r) ->
+                                    r.contains(Offset(r.center.x, railOriginInRoot.y + down.position.y))
+                                }?.key
+                                var totalDy = 0f
+                                var scrubbing = false
+                                var reordering = false
+                                var armedForReorder = false
+                                val startTime = System.currentTimeMillis()
+                                try {
+                                    while (true) {
+                                        val event = if (currentIsEditMode && !armedForReorder && !scrubbing && startIdx != null) {
+                                            val rem = (longPressMs - (System.currentTimeMillis() - startTime)).coerceAtLeast(1L)
+                                            val timed = withTimeoutOrNull(rem) { awaitPointerEvent() }
+                                            if (timed == null) {
+                                                armedForReorder = true
+                                                touchTracker?.isChildHoldingOrDragging = true
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                draggedTabIndex = startIdx
+                                                tabDragPointerY = railOriginInRoot.y + down.position.y
+                                                continue
                                             }
+                                            timed
+                                        } else {
+                                            awaitPointerEvent()
                                         }
-                                        draggedTabIndex = null
-                                        break
-                                    }
-                                    val dx = change.positionChange().x
-                                    totalDx += dx
-                                    if (armedForReorder) {
-                                        if (!reordering && abs(totalDx) > touchSlop) {
-                                            reordering = true
-                                        }
-                                        if (reordering) {
-                                            change.consume()
-                                            tabDragPointerX = barOriginInRoot.x + change.position.x
-                                        }
-                                    } else {
-                                        val barOverflowing = scrollState.maxValue > 0
-                                        if (!scrubbing && !barOverflowing && abs(totalDx) > touchSlop) {
-                                            scrubbing = true
-                                            touchTracker?.isChildHoldingOrDragging = true
-                                        }
-                                        if (scrubbing) {
-                                            change.consume()
-                                            val pointerRootX = barOriginInRoot.x + change.position.x
-                                            val targetIdx = itemBounds.entries
-                                                .minByOrNull { (_, rect) ->
-                                                    when {
-                                                        pointerRootX < rect.left -> rect.left - pointerRootX
-                                                        pointerRootX > rect.right -> pointerRootX - rect.right
-                                                        else -> 0f
-                                                    }
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            val dIdx = draggedTabIndex
+                                            if (reordering && dIdx != null) {
+                                                val sourceCat = currentGroups.getOrNull(dIdx)?.category
+                                                val dropIdx = itemBounds.entries.minByOrNull { (_, rect) ->
+                                                    abs(rect.center.y - tabDragPointerY)
                                                 }?.key
-                                            if (targetIdx != null && targetIdx != currentSelectedIndex) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                currentOnScrubIndex(targetIdx)
+                                                if (sourceCat != null && dropIdx != null && dropIdx != dIdx) {
+                                                    currentOnReorderTab(sourceCat.id, dropIdx)
+                                                }
+                                            }
+                                            draggedTabIndex = null
+                                            break
+                                        }
+                                        val dy = change.positionChange().y
+                                        totalDy += dy
+                                        if (armedForReorder) {
+                                            if (!reordering && abs(totalDy) > touchSlop) {
+                                                reordering = true
+                                            }
+                                            if (reordering) {
+                                                change.consume()
+                                                tabDragPointerY = railOriginInRoot.y + change.position.y
+                                            }
+                                        } else {
+                                            val railOverflowing = scrollState.maxValue > 0
+                                            if (!scrubbing && !railOverflowing && abs(totalDy) > touchSlop) {
+                                                scrubbing = true
+                                                touchTracker?.isChildHoldingOrDragging = true
+                                            }
+                                            if (scrubbing) {
+                                                change.consume()
+                                                val pointerRootY = railOriginInRoot.y + change.position.y
+                                                val targetIdx = itemBounds.entries
+                                                    .minByOrNull { (_, rect) ->
+                                                        when {
+                                                            pointerRootY < rect.top -> rect.top - pointerRootY
+                                                            pointerRootY > rect.bottom -> pointerRootY - rect.bottom
+                                                            else -> 0f
+                                                        }
+                                                    }?.key
+                                                if (targetIdx != null && targetIdx != currentSelectedIndex) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    currentOnScrubIndex(targetIdx)
+                                                }
                                             }
                                         }
                                     }
+                                } finally {
+                                    draggedTabIndex = null
+                                    touchTracker?.isChildHoldingOrDragging = false
                                 }
-                            } finally {
-                                draggedTabIndex = null
-                                touchTracker?.isChildHoldingOrDragging = false
                             }
                         }
-                    }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (scrollState.maxValue == 0) {
-                    Arrangement.SpaceEvenly
-                } else {
-                    Arrangement.spacedBy(8.dp)
-                }
-            ) {
-                val hoveredDropIdx = if (draggedTabIndex != null) {
-                    itemBounds.entries.minByOrNull { (_, rect) ->
-                        abs(rect.center.x - tabDragPointerX)
-                    }?.key
-                } else null
-                groups.forEachIndexed { idx, group ->
-                    val isSelected = idx == selectedIndex
-                    val isHovered = hoveredCategoryId == group.category.id ||
-                        (hoveredDropIdx == idx && draggedTabIndex != idx)
-                    val isDragged = draggedTabIndex == idx
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = when {
-                            isHovered -> AccentWhite.copy(alpha = 0.28f)
-                            isSelected -> AccentWhite
-                            else -> Color.Transparent
-                        },
-                        border = when {
-                            isDragged -> BorderStroke(1.5.dp, AccentWhite)
-                            isHovered && !isSelected -> BorderStroke(1.5.dp, AccentWhite)
-                            else -> null
-                        },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .alpha(if (isDragged) 0.55f else 1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .onGloballyPositioned { coords ->
-                                itemBounds[idx] = coords.boundsInRoot()
-                                onTabCoordsChanged(group.category.id, coords)
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val hoveredDropIdx = if (draggedTabIndex != null) {
+                        itemBounds.entries.minByOrNull { (_, rect) ->
+                            abs(rect.center.y - tabDragPointerY)
+                        }?.key
+                    } else null
+                    groups.forEachIndexed { idx, group ->
+                        val isSelected = idx == selectedIndex
+                        val isHovered = hoveredCategoryId == group.category.id ||
+                            (hoveredDropIdx == idx && draggedTabIndex != idx)
+                        val isDragged = draggedTabIndex == idx
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = when {
+                                isHovered -> AccentWhite.copy(alpha = 0.28f)
+                                isSelected -> AccentWhite
+                                else -> Color.Transparent
+                            },
+                            border = when {
+                                isDragged -> BorderStroke(1.5.dp, AccentWhite)
+                                isHovered && !isSelected -> BorderStroke(1.5.dp, AccentWhite)
+                                else -> null
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (isDragged) 0.55f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .onGloballyPositioned { coords ->
+                                    itemBounds[idx] = coords.boundsInRoot()
+                                    onTabCoordsChanged(group.category.id, coords)
+                                }
+                                .combinedClickable(
+                                    onClick = { onSelectIndex(idx) },
+                                    onLongClick = { if (isEditMode) onLongClickTab(group) }
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (group.category.id == "work") {
+                                    Icon(
+                                        imageVector = Icons.Outlined.WorkOutline,
+                                        contentDescription = "Work",
+                                        tint = if (isSelected) PureBlack else TextSecondary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                Text(
+                                    text = group.category.name,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = when {
+                                        isSelected -> PureBlack
+                                        isHovered -> AccentWhite
+                                        else -> TextPrimary
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                            .combinedClickable(
-                                onClick = { onSelectIndex(idx) },
-                                onLongClick = { if (isEditMode) onLongClickTab(group) }
-                            )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = CategoryIcons.iconFor(group.category),
-                                contentDescription = group.category.name,
-                                tint = when {
-                                    isSelected -> PureBlack
-                                    isHovered -> AccentWhite
-                                    else -> TextSecondary
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
                         }
                     }
                 }
@@ -5039,7 +5394,6 @@ private fun AppGridRow(
     iconSize: Dp = 60.dp,
     rowHeight: Dp? = null,
     showLabels: Boolean = true,
-    minimalMode: Boolean = false,
     colSpacingDp: Dp = 8.dp,
     selectedPackages: Set<String> = emptySet(),
     isSelectionMode: Boolean = false,
@@ -5049,6 +5403,7 @@ private fun AppGridRow(
     onDragMove: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {}
 ) {
+    val labelSpec = LocalAdaptiveLabelSpec.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -5088,49 +5443,34 @@ private fun AppGridRow(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (minimalMode) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .padding(horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = TextPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                                if (isSelected) {
-                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                }
+                        Box(
+                            modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIconImage(
+                                drawable = app.icon,
+                                contentDescription = app.label,
+                                size = iconSize,
+                                cacheKey = app.packageName
+                            )
+                            if (isSelected) {
+                                SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
                             }
-                        } else {
-                            Box {
-                                AppIconImage(
-                                    drawable = app.icon,
-                                    contentDescription = app.label,
-                                    size = iconSize,
-                                    cacheKey = app.packageName
-                                )
-                                if (isSelected) {
-                                    SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                }
-                            }
-                            if (showLabels) {
-                                Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 6.dp))
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                        }
+                        if (showLabels) {
+                            Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 5.dp))
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = labelSpec.fontSizeSp.sp,
+                                    shadow = labelSpec.shadow
+                                ),
+                                color = labelSpec.textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.zIndex(1f)
+                            )
                         }
                     }
                 }
@@ -5260,7 +5600,6 @@ private fun DrawerMixedGridRow(
     columns: Int = 4,
     iconSize: Dp = 60.dp,
     rowHeight: Dp? = null,
-    minimalMode: Boolean = false,
     showLabels: Boolean = true,
     colSpacingDp: Dp = 8.dp,
     selectedPackages: Set<String> = emptySet(),
@@ -5283,6 +5622,7 @@ private fun DrawerMixedGridRow(
     onDragMove: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {}
 ) {
+    val labelSpec = LocalAdaptiveLabelSpec.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -5299,7 +5639,6 @@ private fun DrawerMixedGridRow(
                         apps = entry.apps,
                         iconSize = iconSize,
                         rowHeight = rowHeight,
-                        minimalMode = minimalMode,
                         showLabels = showLabels,
                         isWorkFolder = entry.isWorkFolder,
                         isEditMode = isEditMode,
@@ -5350,57 +5689,26 @@ private fun DrawerMixedGridRow(
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (minimalMode) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .then(
-                                            if (isHoveredTarget || isReorderTarget) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .border(
-                                                        1.5.dp,
-                                                        if (isHoveredTarget) AccentWhite else AccentWhite.copy(alpha = 0.55f),
-                                                        RoundedCornerShape(10.dp)
-                                                    )
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .padding(horizontal = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = TextPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    if (isSelected) {
-                                        SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
-                                    }
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .then(
-                                            if (isHoveredTarget || isReorderTarget) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .border(
-                                                        if (isHoveredTarget) 2.dp else 1.5.dp,
-                                                        if (isHoveredTarget) AccentWhite else AccentWhite.copy(alpha = 0.55f),
-                                                        RoundedCornerShape(14.dp)
-                                                    )
-                                                    .padding(2.dp)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                ) {
+                            Box(
+                                modifier = Modifier
+                                    .then(if (showLabels) Modifier.weight(1f, fill = false) else Modifier)
+                                    .then(
+                                        if (isHoveredTarget || isReorderTarget) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .border(
+                                                    if (isHoveredTarget) 2.dp else 1.5.dp,
+                                                    if (isHoveredTarget) AccentWhite else AccentWhite.copy(alpha = 0.55f),
+                                                    RoundedCornerShape(14.dp)
+                                                )
+                                                .padding(2.dp)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box {
                                     AppIconImage(
                                         drawable = app.icon,
                                         contentDescription = app.label,
@@ -5411,17 +5719,21 @@ private fun DrawerMixedGridRow(
                                         SelectionCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
                                     }
                                 }
-                                if (showLabels) {
-                                    Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 6.dp))
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
+                            }
+                            if (showLabels) {
+                                Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 5.dp))
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = labelSpec.fontSizeSp.sp,
+                                        shadow = labelSpec.shadow
+                                    ),
+                                    color = labelSpec.textColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.zIndex(1f)
+                                )
                             }
                         }
                     }
@@ -5439,7 +5751,6 @@ private fun DrawerFolderGridTile(
     apps: List<InstalledApp>,
     iconSize: Dp,
     rowHeight: Dp? = null,
-    minimalMode: Boolean = false,
     showLabels: Boolean = true,
     isWorkFolder: Boolean = false,
     isEditMode: Boolean = false,
@@ -5452,6 +5763,7 @@ private fun DrawerFolderGridTile(
     onDragMove: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {}
 ) {
+    val labelSpec = LocalAdaptiveLabelSpec.current
     val haptic = LocalHapticFeedback.current
     val touchTracker = LocalDrawerTouchTracker.current
     val currentIsEditMode by rememberUpdatedState(isEditMode)
@@ -5543,41 +5855,11 @@ private fun DrawerFolderGridTile(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (minimalMode) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDropTargetHovered) AccentWhite.copy(alpha = 0.25f) else resolveComponentContainerColor(),
-                border = resolveComponentBorder(highlighted = isDropTargetHovered),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isWorkFolder) Icons.Outlined.WorkOutline else Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        tint = AccentWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        } else {
-            val previewApps = apps.take(4)
+        val previewApps = apps.take(4)
+        Box(
+            modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+            contentAlignment = Alignment.Center
+        ) {
             Box(modifier = Modifier.size(iconSize)) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -5654,27 +5936,31 @@ private fun DrawerFolderGridTile(
                     }
                 }
             }
-            if (showLabels) {
-                Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (isWorkFolder) Icons.Outlined.WorkOutline else Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = folder.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+        }
+        if (showLabels) {
+            Spacer(modifier = Modifier.height(if (rowHeight != null && rowHeight < 64.dp) 2.dp else 5.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.zIndex(1f)
+            ) {
+                Icon(
+                    imageVector = if (isWorkFolder) Icons.Outlined.WorkOutline else Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    tint = labelSpec.textColor.copy(alpha = 0.82f),
+                    modifier = Modifier.size(11.dp)
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = labelSpec.fontSizeSp.sp,
+                        shadow = labelSpec.shadow
+                    ),
+                    color = labelSpec.textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -5695,6 +5981,14 @@ private fun RecentAppsDrawerRow(
     onDragMove: (Offset) -> Unit,
     onDragEnd: () -> Unit
 ) {
+    val labelSpec = LocalAdaptiveLabelSpec.current
+    val surfaceCfg = LocalComponentSurfaceConfig.current
+    val isDark = LocalLauncherIsDark.current
+    val recentLabelColor = when {
+        surfaceCfg.opaqueFilterPercent <= 40 -> labelSpec.textColor
+        isDark -> Color(0xFFF4F4F5)
+        else -> Color(0xFF111111)
+    }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = resolveComponentContainerColor(),
@@ -5713,7 +6007,7 @@ private fun RecentAppsDrawerRow(
             Text(
                 text = "RECENT APPS",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
+                color = recentLabelColor.copy(alpha = 0.70f),
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             Row(
@@ -5742,7 +6036,10 @@ private fun RecentAppsDrawerRow(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Box {
+                            Box(
+                                modifier = if (showLabels) Modifier.weight(1f, fill = false) else Modifier,
+                                contentAlignment = Alignment.Center
+                            ) {
                                 AppIconImage(
                                     drawable = app.icon,
                                     contentDescription = app.label,
@@ -5757,11 +6054,14 @@ private fun RecentAppsDrawerRow(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = app.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = labelSpec.fontSizeSp.sp
+                                    ),
+                                    color = recentLabelColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.zIndex(1f)
                                 )
                             }
                         }

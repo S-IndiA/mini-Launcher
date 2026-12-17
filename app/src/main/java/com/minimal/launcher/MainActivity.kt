@@ -22,8 +22,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +79,7 @@ import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.media.NowPlayingController
+import com.minimal.launcher.media.NowPlayingListenerService
 import com.minimal.launcher.ui.AppDrawerScreen
 import com.minimal.launcher.ui.DrawerToHomeDrag
 import com.minimal.launcher.ui.HomeScreen
@@ -236,7 +237,10 @@ class MainActivity : ComponentActivity() {
                 drawerScope.launch {
                     drawerAnimatable.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     )
                 }
             }
@@ -247,13 +251,18 @@ class MainActivity : ComponentActivity() {
                 drawerScope.launch {
                     drawerAnimatable.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     )
                 }
             }
 
-            LaunchedEffect(uiState.nowPlayingEnabled) {
-                nowPlayingController.setEnabled(uiState.nowPlayingEnabled)
+            LaunchedEffect(uiState.setupCompleted) {
+                nowPlayingController.setEnabled(
+                    NowPlayingListenerService.isPermissionGranted(this@MainActivity)
+                )
             }
 
             LaunchedEffect(usesDarkSystemBars) {
@@ -276,11 +285,11 @@ class MainActivity : ComponentActivity() {
                     uiState.setupCompleted &&
                     uiState.drawerBackgroundFilter == DrawerBackgroundFilter.FROSTED_GLASS &&
                     uiState.wallpaperId == LauncherWallpaper.SYSTEM.id &&
-                    drawerProgress > 0.1f
+                    drawerProgress > 0.25f
                 ) {
-                    ((uiState.drawerFilterIntensityPercent.coerceIn(0, 100) / 100f) * 48f * drawerProgress)
+                    ((uiState.drawerFilterIntensityPercent.coerceIn(0, 100) / 100f) * 36f)
                         .roundToInt()
-                        .coerceIn(0, 64)
+                        .coerceIn(0, 48)
                 } else {
                     0
                 }
@@ -308,7 +317,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(uiState.isLoading, uiState.setupCompleted) {
                     if (!uiState.isLoading && uiState.setupCompleted) {
-                        maybeAttachDefaultClockWidget()
+                        viewModel.ensureFreshStartClockWidget()
                     }
                 }
 
@@ -473,7 +482,8 @@ class MainActivity : ComponentActivity() {
                         ) {
                             val containerHeightPx = morphRootHeightPx.coerceAtLeast(1f)
                             val showHomeLayer = drawerProgress < 0.995f
-                            val showDrawerLayer = drawerProgress > 0.005f || currentRoute == LauncherRoute.DRAWER
+                            // Keep drawer pre-warmed in the composition tree when setupCompleted so drag frames stay 60/120fps.
+                            val drawerPrewarmed = uiState.setupCompleted
 
                             if (showHomeLayer) {
                                 val homeModifier = Modifier
@@ -552,7 +562,6 @@ class MainActivity : ComponentActivity() {
                                         onRemoveDockApp = viewModel::removeDockApp,
                                         onMoveDockApp = viewModel::moveDockApp,
                                         onToggleShowDock = viewModel::setShowDock,
-                                        onToggleMinimalMode = viewModel::setMinimalMode,
                                         onCycleDrawerStyle = {
                                             val entries = AppDrawerStyle.entries
                                             val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
@@ -560,6 +569,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onMoveWidgetToPage = viewModel::moveHomeWidgetToPage,
                                         onMoveHomeWidgetGrid = viewModel::moveHomeWidgetGrid,
+                                        onStackWidgets = viewModel::stackWidgets,
+                                        onUnstackWidget = viewModel::unstackWidget,
                                         onAddWidgetForPage = { page -> widgetPickerTargetPage = page },
                                         onBindWidgetPlaceholder = { placeholder ->
                                             pendingPlaceholderWidgetId = placeholder.appWidgetId
@@ -583,6 +594,7 @@ class MainActivity : ComponentActivity() {
                                                     openDrawerAnimated()
                                                 }
                                                 GestureAction.OPEN_NOTIFICATIONS -> expandNotificationsPanel()
+                                                GestureAction.OPEN_QUICK_SETTINGS -> expandQuickSettingsPanel()
                                                 GestureAction.OPEN_SETTINGS -> openSettings()
                                                 GestureAction.EDIT_HOME -> homeEditTrigger += 1
                                                 GestureAction.TOGGLE_MINIMAL_MODE -> {
@@ -602,16 +614,9 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         nowPlayingState = nowPlayingState,
-                                        onSearchPillClick = {
-                                            viewModel.updateSearchQuery("")
-                                            openDrawerAnimated()
-                                        },
-                                        onWebSearchClick = { openWebSearch() },
                                         onNowPlayingClick = nowPlayingController::openSessionApp,
-                                        onNowPlayingPrev = nowPlayingController::skipToPrevious,
                                         onNowPlayingPlayPause = nowPlayingController::togglePlayPause,
                                         onNowPlayingNext = nowPlayingController::skipToNext,
-                                        onNowPlayingDismiss = nowPlayingController::dismissCurrentMedia,
                                         onDockRowBoundsChanged = { bounds ->
                                             if (drawerProgress < 0.05f && bounds != Rect.Zero) {
                                                 dockRowBoundsInRoot = bounds
@@ -634,30 +639,48 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (showDrawerLayer) {
+                            if (drawerPrewarmed) {
+                                val offScreenParkY = containerHeightPx + 64f
                                 val drawerModifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
                                         when (uiState.drawerTransitionStyle) {
                                             DrawerTransitionStyle.SLIDE_UP -> {
-                                                translationY = containerHeightPx * (1f - drawerProgress)
+                                                translationY = if (drawerProgress <= 0.002f) {
+                                                    offScreenParkY
+                                                } else {
+                                                    containerHeightPx * (1f - drawerProgress)
+                                                }
                                             }
                                             DrawerTransitionStyle.MORPH_SLIDE -> {
-                                                translationY = containerHeightPx * 0.52f * (1f - drawerProgress)
+                                                translationY = if (drawerProgress <= 0.002f) {
+                                                    offScreenParkY
+                                                } else {
+                                                    containerHeightPx * 0.52f * (1f - drawerProgress)
+                                                }
                                                 alpha = (drawerProgress * 1.25f).coerceIn(0f, 1f)
                                             }
                                             DrawerTransitionStyle.SCALE_ZOOM -> {
+                                                translationY = if (drawerProgress <= 0.002f) offScreenParkY else 0f
                                                 val scale = 0.88f + 0.12f * drawerProgress
                                                 scaleX = scale
                                                 scaleY = scale
                                                 alpha = drawerProgress
                                             }
                                             DrawerTransitionStyle.FADE_RISE -> {
-                                                translationY = containerHeightPx * 0.12f * (1f - drawerProgress)
+                                                translationY = if (drawerProgress <= 0.002f) {
+                                                    offScreenParkY
+                                                } else {
+                                                    containerHeightPx * 0.12f * (1f - drawerProgress)
+                                                }
                                                 alpha = drawerProgress
                                             }
                                             DrawerTransitionStyle.DEPTH_STACK -> {
-                                                translationY = containerHeightPx * 0.36f * (1f - drawerProgress)
+                                                translationY = if (drawerProgress <= 0.002f) {
+                                                    offScreenParkY
+                                                } else {
+                                                    containerHeightPx * 0.36f * (1f - drawerProgress)
+                                                }
                                                 val scale = 0.94f + 0.06f * drawerProgress
                                                 scaleX = scale
                                                 scaleY = scale
@@ -710,7 +733,7 @@ class MainActivity : ComponentActivity() {
                                             val next = entries[(entries.indexOf(uiState.drawerStyle) + 1) % entries.size]
                                             viewModel.setDrawerStyle(next)
                                         },
-                                        onToggleMinimalMode = viewModel::setMinimalMode,
+                                        onTabPageChanged = viewModel::updateLastOpenTab,
                                         onCreateDrawerFolder = viewModel::createDrawerFolder,
                                         onRenameDrawerFolder = viewModel::renameDrawerFolder,
                                         onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
@@ -790,6 +813,7 @@ class MainActivity : ComponentActivity() {
                             SpacingOverlayEditor(
                                 target = editorTarget,
                                 spacingConfig = uiState.spacingConfig,
+                                drawerStyle = uiState.drawerStyle,
                                 homeGridCols = uiState.homeGridCols,
                                 homeGridRows = uiState.homeGridRows,
                                 drawerGridCols = uiState.drawerGridCols,
@@ -811,6 +835,11 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = {
                                     widgetPickerTargetPage = null
                                     pendingPlaceholderWidgetId = null
+                                },
+                                onSelectBuiltInClockNowPlaying = {
+                                    widgetPickerTargetPage = null
+                                    pendingPlaceholderWidgetId = null
+                                    viewModel.addBuiltInClockNowPlayingWidget(targetPage)
                                 },
                                 onSelectProvider = { info ->
                                     widgetPickerTargetPage = null
@@ -849,35 +878,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    private fun findDefaultClockWidgetProvider(): AppWidgetProviderInfo? {
-        val providers = appWidgetManager.installedProviders
-        val googleClock = providers.filter {
-            it.provider.packageName == "com.google.android.deskclock"
-        }
-        if (googleClock.isNotEmpty()) {
-            return googleClock.firstOrNull {
-                it.provider.className.contains("digital", ignoreCase = true) ||
-                    it.loadLabel(packageManager).toString().contains("digital", ignoreCase = true)
-            } ?: googleClock.first()
-        }
-        return providers.firstOrNull { info ->
-            val pkg = info.provider.packageName.lowercase()
-            val cls = info.provider.className.lowercase()
-            pkg.contains("deskclock") || cls.contains("clock")
-        }
-    }
-
-    private fun maybeAttachDefaultClockWidget() {
-        if (!viewModel.shouldAttemptDefaultClock()) return
-        if (viewModel.uiState.value.homeWidgets.isNotEmpty()) {
-            viewModel.markDefaultClockAttempted()
-            return
-        }
-        val clockInfo = findDefaultClockWidgetProvider() ?: return
-        viewModel.markDefaultClockAttempted()
-        startAddWidgetFlow(clockInfo, pageIndex = 0)
     }
 
     private fun openWebSearch() {
@@ -1045,6 +1045,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshApps()
         viewModel.refreshMinimalWeather(force = false)
+        nowPlayingController.setEnabled(NowPlayingListenerService.isPermissionGranted(this))
         nowPlayingController.refreshSessions()
     }
 
@@ -1056,6 +1057,18 @@ class MainActivity : ComponentActivity() {
             val expand = statusBarManager.getMethod("expandNotificationsPanel")
             expand.invoke(statusBarService)
         } catch (_: Exception) {
+        }
+    }
+
+    @SuppressLint("WrongConstant", "PrivateApi")
+    private fun expandQuickSettingsPanel() {
+        try {
+            val statusBarService = getSystemService("statusbar") ?: return
+            val statusBarManager = Class.forName("android.app.StatusBarManager")
+            val expand = statusBarManager.getMethod("expandSettingsPanel")
+            expand.invoke(statusBarService)
+        } catch (_: Exception) {
+            expandNotificationsPanel()
         }
     }
 
