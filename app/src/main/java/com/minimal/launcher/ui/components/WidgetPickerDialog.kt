@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +96,7 @@ private data class WidgetAppGroup(
 @Composable
 fun WidgetPickerDialog(
     onDismiss: () -> Unit,
+    onSelectBuiltInClockNowPlaying: () -> Unit = {},
     onSelectProvider: (AppWidgetProviderInfo) -> Unit
 ) {
     val context = LocalContext.current
@@ -270,6 +272,64 @@ fun WidgetPickerDialog(
                         contentPadding = PaddingValues(top = 2.dp, bottom = 56.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (searchQuery.isBlank() || "clock now playing media".contains(searchQuery.trim(), ignoreCase = true)) {
+                            item(key = "builtin_clock_now_playing") {
+                                Surface(
+                                    onClick = onSelectBuiltInClockNowPlaying,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = cardColor,
+                                    border = resolveComponentBorder(highlighted = true)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = PureBlack,
+                                            border = badgeBorder,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = AccentWhite,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Clock + Now Playing",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = "Built-in stackable widget · Clock expands when idle",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = PureBlack,
+                                            border = badgeBorder
+                                        ) {
+                                            Text(
+                                                text = "4×1",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextSecondary,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         items(filteredGroups, key = { it.packageName }) { group ->
                             val expanded = forceExpanded || group.packageName !in collapsedPackages
                             Surface(

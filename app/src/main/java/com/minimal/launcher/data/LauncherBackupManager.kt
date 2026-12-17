@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
  */
 object LauncherBackupManager {
 
-    const val BACKUP_SCHEMA_VERSION = 3
+    const val BACKUP_SCHEMA_VERSION = 4
     private const val ZIP_ENTRY_NAME = "launcher_backup.json"
 
     data class BackupImportResult(
@@ -36,20 +36,24 @@ object LauncherBackupManager {
             put("setupCompleted", s.setupCompleted)
             put("themeMode", s.themeMode.id)
             put("drawerBackgroundMode", s.drawerBackgroundMode.id)
+            put("drawerBackgroundSource", s.drawerBackgroundSource.id)
+            put("drawerBackgroundColor", s.drawerBackgroundColor)
+            put("drawerBackgroundImageUri", s.drawerBackgroundImageUri ?: "")
             put("drawerTransparencyPercent", s.drawerTransparencyPercent)
             put("folderTransparencyPercent", s.drawerTransparencyPercent)
             put("enableBlurBehindOverlays", s.enableBlurBehindOverlays)
             put("surfaceConfig", LauncherStorage.serializeSurfaceConfigObj(s.surfaceConfig))
             put("showLayoutSwitchQuickSetting", s.showLayoutSwitchQuickSetting)
-            put("minimalMode", s.minimalMode)
             put("homeMode", s.homeMode.id)
             put("mainHomePageIndex", s.mainHomePageIndex)
             put("minimalPinnedPackages", JSONArray(s.minimalPinnedPackages))
             put("minimalShowClock", s.minimalShowClock)
             put("minimalShowDate", s.minimalShowDate)
             put("minimalShowWeather", s.minimalShowWeather)
+            put("minimalTwoColumns", s.minimalTwoColumns)
             put("minimalHorizontalAlign", s.minimalHorizontalAlign.id)
             put("minimalAlignFromBottom", s.minimalAlignFromBottom)
+            put("minimalLabelSizeSp", s.minimalLabelSizeSp)
             put("minimalTextColorMode", s.minimalTextColorMode.id)
             put("minimalCustomTextColor", s.minimalCustomTextColor)
             put("drawerBackgroundFilter", s.drawerBackgroundFilter.id)
@@ -67,25 +71,38 @@ object LauncherBackupManager {
             put("drawerIconSizeDp", s.drawerIconSizeDp)
             put("dockIconSizeSameAsHome", s.dockIconSizeSameAsHome)
             put("drawerIconSizeSameAsHome", s.drawerIconSizeSameAsHome)
-            put("showHomeLabels", s.showHomeLabels)
             put("showDockLabels", s.showDockLabels)
-            put("showDrawerLabels", s.showDrawerLabels)
+            put("homeLabelStyle", LauncherStorage.serializeLabelStyleObj(s.homeLabelStyle))
+            put("horizontalLabelStyle", LauncherStorage.serializeLabelStyleObj(s.horizontalLabelStyle))
+            put("verticalLabelStyle", LauncherStorage.serializeLabelStyleObj(s.verticalLabelStyle))
+            put("categoriesLabelStyle", LauncherStorage.serializeLabelStyleObj(s.categoriesLabelStyle))
+            put("tabLabelStyle", LauncherStorage.serializeLabelStyleObj(s.tabLabelStyle))
             put("showDock", s.showDock)
-            put("nowPlayingEnabled", s.nowPlayingEnabled)
             put("showRecentApps", s.showRecentApps)
             put("recentAppPackages", JSONArray(s.recentAppPackages))
             put("drawerTransitionStyle", s.drawerTransitionStyle.id)
             put("wallpaperId", s.wallpaperId)
 
             put("drawerStyle", s.drawerStyle.id)
+            put("horizontalPageIndicatorStyle", s.horizontalPageIndicatorStyle.id)
+            put("horizontalLoopPages", s.horizontalLoopPages)
+            put("verticalFastScrollbar", s.verticalFastScrollbar)
+            put("tabRailAlignment", s.tabRailAlignment.id)
+            put("tabRailCollapsible", s.tabRailCollapsible)
+            put("rememberLastOpenTab", s.rememberLastOpenTab)
+            put("lastOpenTabIndex", s.lastOpenTabIndex)
+            put("lastOpenTabId", s.lastOpenTabId ?: "")
+            put("hiddenTabCategoryIds", JSONArray(s.hiddenTabCategoryIds.toList()))
             put("folderSortMode", s.folderSortMode.id)
             put("workProfileMode", s.workProfileMode.id)
             put("workProfileInHvAsFolder", s.workProfileInHvAsFolder)
             put("workFirstInHvMode", s.workFirstInHvMode)
             put("workAutoGroupStatus", s.workAutoGroupStatus)
-            put("bottomAlignedApps", s.bottomAlignedApps)
+            put("categoriesAlignBottom", s.categoriesAlignBottom)
+            put("tabsAlignBottom", s.tabsAlignBottom)
 
             put("homePageCount", s.homePageCount)
+            put("freshStartClockWidgetInitialized", s.freshStartClockWidgetInitialized)
             put("homeGridCols", s.homeGridCols)
             put("homeGridRows", s.homeGridRows)
             put("drawerGridCols", s.drawerGridCols)
@@ -103,6 +120,7 @@ object LauncherBackupManager {
                 put("swipeUp", s.swipeUpAction.id)
                 put("swipeDown", s.swipeDownAction.id)
                 put("doubleTap", s.doubleTapAction.id)
+                put("longPress", s.longPressAction.id)
                 put("pinchIn", s.pinchInAction.id)
                 put("pinchOut", s.pinchOutAction.id)
                 put("twoFingerSwipeUp", s.twoFingerSwipeUpAction.id)
@@ -164,6 +182,13 @@ object LauncherBackupManager {
                         put("rowSpan", w.rowSpan)
                         put("placeholder", w.isPlaceholder)
                         put("label", w.placeholderLabel)
+                        if (w.isBuiltInClockNowPlaying) {
+                            put("builtInClockNowPlaying", true)
+                        }
+                        if (!w.stackGroupId.isNullOrBlank()) {
+                            put("stackGroupId", w.stackGroupId)
+                            put("stackOrder", w.stackOrder)
+                        }
                     })
                 }
             })
@@ -307,7 +332,8 @@ object LauncherBackupManager {
         for (i in 0 until hwArr.length()) {
             val obj = hwArr.optJSONObject(i) ?: continue
             val id = obj.optInt("id", -1)
-            if (id >= 0) {
+            val isBuiltIn = obj.optBoolean("builtInClockNowPlaying", false)
+            if (isBuiltIn || id >= 0) {
                 homeWidgets.add(
                     HomeWidgetItem(
                         appWidgetId = id,
@@ -315,9 +341,12 @@ object LauncherBackupManager {
                         col = obj.optInt("col", 0).coerceIn(0, 7),
                         row = obj.optInt("row", 0).coerceIn(0, 9),
                         colSpan = obj.optInt("colSpan", 4).coerceIn(1, 8),
-                        rowSpan = obj.optInt("rowSpan", 2).coerceIn(1, 10),
+                        rowSpan = obj.optInt("rowSpan", if (isBuiltIn) 1 else 2).coerceIn(1, 10),
                         isPlaceholder = obj.optBoolean("placeholder", false),
-                        placeholderLabel = obj.optString("label", "")
+                        placeholderLabel = obj.optString("label", ""),
+                        isBuiltInClockNowPlaying = isBuiltIn,
+                        stackGroupId = LauncherStorage.optNullableString(obj, "stackGroupId"),
+                        stackOrder = obj.optInt("stackOrder", 0).coerceAtLeast(0)
                     )
                 )
             }
@@ -354,12 +383,24 @@ object LauncherBackupManager {
                 pinnedPackages = pinned,
                 dockPackages = dock,
                 hiddenPackages = hidden,
-                bottomAlignedApps = root.optBoolean("bottomAlignedApps", false),
+                categoriesAlignBottom = if (root.has("categoriesAlignBottom")) {
+                    root.optBoolean("categoriesAlignBottom", true)
+                } else {
+                    true
+                },
+                tabsAlignBottom = if (root.has("tabsAlignBottom")) {
+                    root.optBoolean("tabsAlignBottom", true)
+                } else {
+                    true
+                },
                 drawerTransparencyPercent = transparency,
                 folderTransparencyPercent = transparency,
                 folderSortMode = FolderSortMode.fromId(LauncherStorage.optNullableString(root, "folderSortMode")),
                 themeMode = LauncherThemeMode.fromId(LauncherStorage.optNullableString(root, "themeMode")),
                 drawerBackgroundMode = DrawerBackgroundMode.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundMode")),
+                drawerBackgroundSource = DrawerBackgroundSource.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundSource")),
+                drawerBackgroundColor = root.optLong("drawerBackgroundColor", 0xFF0E0E10L),
+                drawerBackgroundImageUri = LauncherStorage.optNullableString(root, "drawerBackgroundImageUri"),
                 iconPackMode = IconPackMode.fromId(LauncherStorage.optNullableString(root, "iconPackMode")),
                 iconPackTonePercent = root.optInt("iconPackTonePercent", 8).coerceIn(0, 100),
                 iconPackUseMaterialYou = root.optBoolean("iconPackUseMaterialYou", false),
@@ -369,11 +410,13 @@ object LauncherBackupManager {
                 drawerIconSizeDp = LauncherInputValidator.clampIconSizeDp(root.optInt("drawerIconSizeDp", 60)),
                 dockIconSizeSameAsHome = root.optBoolean("dockIconSizeSameAsHome", false),
                 drawerIconSizeSameAsHome = root.optBoolean("drawerIconSizeSameAsHome", false),
-                showHomeLabels = root.optBoolean("showHomeLabels", true),
                 showDockLabels = root.optBoolean("showDockLabels", false),
-                showDrawerLabels = root.optBoolean("showDrawerLabels", true),
+                homeLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("homeLabelStyle")),
+                horizontalLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("horizontalLabelStyle")),
+                verticalLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("verticalLabelStyle")),
+                categoriesLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("categoriesLabelStyle")),
+                tabLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("tabLabelStyle")),
                 showDock = root.optBoolean("showDock", true),
-                nowPlayingEnabled = root.optBoolean("nowPlayingEnabled", false),
                 showRecentApps = root.optBoolean("showRecentApps", true),
                 recentAppPackages = readStringList(root.optJSONArray("recentAppPackages")),
                 drawerTransitionStyle = DrawerTransitionStyle.fromId(LauncherStorage.optNullableString(root, "drawerTransitionStyle")),
@@ -381,6 +424,7 @@ object LauncherBackupManager {
                 swipeUpAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "swipeUp"), GestureAction.OPEN_DRAWER),
                 swipeDownAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "swipeDown"), GestureAction.OPEN_NOTIFICATIONS),
                 doubleTapAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "doubleTap"), GestureAction.OPEN_SEARCH),
+                longPressAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "longPress"), GestureAction.NONE),
                 pinchInAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "pinchIn"), GestureAction.EDIT_HOME),
                 pinchOutAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "pinchOut"), GestureAction.EDIT_HOME),
                 twoFingerSwipeUpAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "twoFingerSwipeUp"), GestureAction.OPEN_SETTINGS),
@@ -389,6 +433,7 @@ object LauncherBackupManager {
                 homePageCount = root.optInt("homePageCount", 1).coerceAtLeast(1),
                 homeAppPages = homeAppPages,
                 homeWidgets = homeWidgets,
+                freshStartClockWidgetInitialized = root.optBoolean("freshStartClockWidgetInitialized", false),
                 showHomeApps = root.optBoolean("showHomeApps", true),
                 useHomeSubgrid = root.optBoolean("useHomeSubgrid", false),
                 allowHomeOverlap = root.optBoolean("allowHomeOverlap", false),
@@ -404,7 +449,15 @@ object LauncherBackupManager {
                 dockGridRows = root.optInt("dockGridRows", 1).coerceIn(1, 3),
                 drawerStyle = drawerStyle,
                 useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
-                minimalMode = root.optBoolean("minimalMode", false),
+                horizontalPageIndicatorStyle = PageIndicatorStyle.fromId(LauncherStorage.optNullableString(root, "horizontalPageIndicatorStyle")),
+                horizontalLoopPages = root.optBoolean("horizontalLoopPages", false),
+                verticalFastScrollbar = root.optBoolean("verticalFastScrollbar", true),
+                tabRailAlignment = TabRailAlignment.fromId(LauncherStorage.optNullableString(root, "tabRailAlignment")),
+                tabRailCollapsible = root.optBoolean("tabRailCollapsible", false),
+                rememberLastOpenTab = root.optBoolean("rememberLastOpenTab", true),
+                lastOpenTabIndex = root.optInt("lastOpenTabIndex", 0),
+                lastOpenTabId = LauncherStorage.optNullableString(root, "lastOpenTabId"),
+                hiddenTabCategoryIds = readStringList(root.optJSONArray("hiddenTabCategoryIds")).toSet(),
                 homeMode = if (root.has("homeMode")) {
                     HomeMode.fromId(LauncherStorage.optNullableString(root, "homeMode"))
                 } else if (root.optBoolean("minimalMode", false)) {
@@ -417,8 +470,10 @@ object LauncherBackupManager {
                 minimalShowClock = root.optBoolean("minimalShowClock", true),
                 minimalShowDate = root.optBoolean("minimalShowDate", true),
                 minimalShowWeather = root.optBoolean("minimalShowWeather", true),
+                minimalTwoColumns = root.optBoolean("minimalTwoColumns", false),
                 minimalHorizontalAlign = MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign")),
                 minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
+                minimalLabelSizeSp = root.optInt("minimalLabelSizeSp", 18),
                 minimalTextColorMode = MinimalTextColorMode.fromId(LauncherStorage.optNullableString(root, "minimalTextColorMode")),
                 minimalCustomTextColor = root.optLong("minimalCustomTextColor", 0xFFFFFFFFL),
                 drawerBackgroundFilter = DrawerBackgroundFilter.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundFilter")),

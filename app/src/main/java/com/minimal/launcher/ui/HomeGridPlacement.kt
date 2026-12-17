@@ -428,7 +428,9 @@ fun addHomeWidgetToGridState(
     appWidgetId: Int,
     pageIndex: Int,
     colSpan: Int = 4,
-    rowSpan: Int = 2
+    rowSpan: Int = 2,
+    isBuiltInClockNowPlaying: Boolean = false,
+    preferTopRow: Boolean = false
 ): LauncherUiState {
     val gridCols = state.homeGridCols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
     val gridRows = state.homeGridRows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
@@ -452,9 +454,13 @@ fun addHomeWidgetToGridState(
         rows = gridRows
     )
     val widgetOnlyOccupied = pageWidgets.flatMap { widgetCellsFor(it, cols = gridCols, rows = gridRows) }.toSet()
-    val openPos = findFirstOpenWidgetRect(resolved.occupiedCells, w, h, cols = gridCols, rows = gridRows)
-        ?: findFirstOpenWidgetRect(widgetOnlyOccupied, w, h, cols = gridCols, rows = gridRows)
-        ?: (0 to 0)
+    val openPos = if (preferTopRow && (0 to 0) !in widgetOnlyOccupied) {
+        0 to 0
+    } else {
+        findFirstOpenWidgetRect(resolved.occupiedCells, w, h, cols = gridCols, rows = gridRows)
+            ?: findFirstOpenWidgetRect(widgetOnlyOccupied, w, h, cols = gridCols, rows = gridRows)
+            ?: (0 to 0)
+    }
 
     val newWidget = HomeWidgetItem(
         appWidgetId = appWidgetId,
@@ -462,7 +468,8 @@ fun addHomeWidgetToGridState(
         col = openPos.first.coerceIn(0, gridCols - w),
         row = openPos.second.coerceIn(0, gridRows - h),
         colSpan = w,
-        rowSpan = h
+        rowSpan = h,
+        isBuiltInClockNowPlaying = isBuiltInClockNowPlaying
     )
     val addedState = state.copy(homeWidgets = state.homeWidgets + newWidget)
     return if (state.allowHomeOverlap) addedState else relocateItemsUnderWidget(addedState, newWidget)
@@ -493,8 +500,21 @@ fun moveHomeWidgetOnGridState(
         colSpan = desiredW,
         rowSpan = desiredH
     )
+    val stackGroup = current.stackGroupId
     val updatedState = state.copy(
-        homeWidgets = state.homeWidgets.map { if (it.appWidgetId == appWidgetId) updatedWidget else it },
+        homeWidgets = state.homeWidgets.map { existing ->
+            if (existing.appWidgetId == appWidgetId || (stackGroup != null && existing.stackGroupId == stackGroup)) {
+                existing.copy(
+                    pageIndex = safePage,
+                    col = clampedCol,
+                    row = clampedRow,
+                    colSpan = desiredW,
+                    rowSpan = desiredH
+                )
+            } else {
+                existing
+            }
+        },
         homePageCount = nextPageCount
     )
     return if (state.allowHomeOverlap) updatedState else relocateItemsUnderWidget(updatedState, updatedWidget)
