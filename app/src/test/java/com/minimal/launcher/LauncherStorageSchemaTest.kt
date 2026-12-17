@@ -6,14 +6,20 @@ import com.minimal.launcher.data.AppIconShape
 import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundFilter
+import com.minimal.launcher.data.DrawerBackgroundSource
 import com.minimal.launcher.data.DrawerFolderItem
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeMode
+import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
+import com.minimal.launcher.data.MinimalTextColorMode
+import com.minimal.launcher.data.PageIndicatorStyle
+import com.minimal.launcher.data.SectionLabelStyle
+import com.minimal.launcher.data.TabRailAlignment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -140,5 +146,63 @@ class LauncherStorageSchemaTest {
         assertEquals(AppIconShape.SQUIRCLE, clean.iconShape)
         assertTrue(clean.useThemedIcons)
         assertEquals(LauncherFontStyle.MONOSPACE, clean.fontStyle)
+    }
+
+    @Test
+    fun `sanitizeState clamps v4 label styles drawer background source and widget stacks safely`() {
+        val raw = LauncherStateData(
+            setupCompleted = true,
+            categories = DefaultCategories.initial,
+            assignments = emptyMap(),
+            pinnedPackages = emptyList(),
+            hiddenPackages = emptySet(),
+            homeLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 0, colorMode = MinimalTextColorMode.CUSTOM, customColorArgb = 0x00445566L),
+            horizontalLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 99),
+            drawerBackgroundSource = DrawerBackgroundSource.SOLID_COLOR,
+            drawerBackgroundColor = 0x00112233L,
+            minimalLabelSizeSp = 200,
+            minimalTwoColumns = true,
+            horizontalPageIndicatorStyle = PageIndicatorStyle.LINE,
+            tabRailAlignment = TabRailAlignment.LEFT,
+            homeWidgets = listOf(
+                HomeWidgetItem(
+                    appWidgetId = -1001,
+                    pageIndex = 0,
+                    col = 0,
+                    row = 0,
+                    colSpan = 4,
+                    rowSpan = 2,
+                    isBuiltInClockNowPlaying = true,
+                    stackGroupId = "stack_1",
+                    stackOrder = 0
+                ),
+                HomeWidgetItem(
+                    appWidgetId = -5,
+                    pageIndex = 0,
+                    col = 0,
+                    row = 0,
+                    colSpan = 4,
+                    rowSpan = 2,
+                    isBuiltInClockNowPlaying = false
+                )
+            )
+        )
+
+        val clean = LauncherStorage.sanitizeState(raw)
+
+        assertEquals(10, clean.homeLabelStyle.labelSizeSp)
+        assertEquals(0xFF445566L, clean.homeLabelStyle.customColorArgb)
+        assertEquals(18, clean.horizontalLabelStyle.labelSizeSp)
+        assertEquals(DrawerBackgroundSource.SOLID_COLOR, clean.drawerBackgroundSource)
+        assertEquals(0xFF112233L, clean.drawerBackgroundColor)
+        assertEquals(28, clean.minimalLabelSizeSp)
+        assertTrue(clean.minimalTwoColumns)
+        assertEquals(PageIndicatorStyle.LINE, clean.horizontalPageIndicatorStyle)
+        assertEquals(TabRailAlignment.LEFT, clean.tabRailAlignment)
+        assertEquals(1, clean.homeWidgets.size)
+        assertTrue(clean.homeWidgets.single().isBuiltInClockNowPlaying)
+        assertEquals("stack_1", clean.homeWidgets.single().stackGroupId)
+        assertTrue(clean.categoriesAlignBottom)
+        assertTrue(clean.tabsAlignBottom)
     }
 }

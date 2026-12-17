@@ -17,6 +17,7 @@ import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.MinimalHorizontalAlign
 import com.minimal.launcher.data.MinimalTextColorMode
+import com.minimal.launcher.data.SectionLabelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -403,7 +404,7 @@ class LauncherUiStateTest {
         assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.CATEGORY_ORDER.parentMenu())
         assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.CATEGORIES.parentMenu())
         assertEquals(SettingsSubMenu.LAYOUTS, SettingsSubMenu.HIDDEN_APPS.parentMenu())
-        assertEquals(SettingsSubMenu.SYSTEM_UPDATES, SettingsSubMenu.GESTURES.parentMenu())
+        assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.GESTURES.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.PERSONALIZE.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.LAYOUTS.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.HOME_SCREEN.parentMenu())
@@ -539,16 +540,71 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `effectiveBottomAlignedApps is enabled only in Categories and Tab layouts`() {
-        val folders = baseState.copy(drawerStyle = AppDrawerStyle.FOLDERS, bottomAlignedApps = true)
-        val tabs = baseState.copy(drawerStyle = AppDrawerStyle.TAB, bottomAlignedApps = true)
-        val horizontal = baseState.copy(drawerStyle = AppDrawerStyle.HORIZONTAL_GRID, bottomAlignedApps = true)
-        val vertical = baseState.copy(drawerStyle = AppDrawerStyle.VERTICAL_GRID, bottomAlignedApps = true)
+    fun `effectiveBottomAlignedApps defaults ON for Categories and Tab and stays disabled for H and V`() {
+        val defaultFolders = baseState.copy(drawerStyle = AppDrawerStyle.FOLDERS)
+        val defaultTabs = baseState.copy(drawerStyle = AppDrawerStyle.TAB)
+        val foldersOff = baseState.copy(drawerStyle = AppDrawerStyle.FOLDERS, categoriesAlignBottom = false)
+        val tabsOff = baseState.copy(drawerStyle = AppDrawerStyle.TAB, tabsAlignBottom = false)
+        val horizontal = baseState.copy(drawerStyle = AppDrawerStyle.HORIZONTAL_GRID)
+        val vertical = baseState.copy(drawerStyle = AppDrawerStyle.VERTICAL_GRID)
 
-        assertTrue(folders.effectiveBottomAlignedApps)
-        assertTrue(tabs.effectiveBottomAlignedApps)
+        assertTrue(defaultFolders.effectiveBottomAlignedApps)
+        assertTrue(defaultTabs.effectiveBottomAlignedApps)
+        assertFalse(foldersOff.effectiveBottomAlignedApps)
+        assertFalse(tabsOff.effectiveBottomAlignedApps)
         assertFalse(horizontal.effectiveBottomAlignedApps)
         assertFalse(vertical.effectiveBottomAlignedApps)
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("minimal"))
+    }
+
+    @Test
+    fun `per-mode label styles default visible at 12sp and resolve independently`() {
+        val customState = baseState.copy(
+            homeLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 13),
+            horizontalLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 11),
+            verticalLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 14),
+            categoriesLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 15),
+            tabLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 16)
+        )
+        assertTrue(LauncherUiState().homeLabelStyle.showLabels)
+        assertEquals(12, LauncherUiState().homeLabelStyle.labelSizeSp)
+        assertFalse(customState.copy(drawerStyle = AppDrawerStyle.HORIZONTAL_GRID).labelStyleForDrawer().showLabels)
+        assertEquals(14, customState.copy(drawerStyle = AppDrawerStyle.VERTICAL_GRID).labelStyleForDrawer().labelSizeSp)
+        assertEquals(15, customState.copy(drawerStyle = AppDrawerStyle.FOLDERS).labelStyleForDrawer().labelSizeSp)
+        assertEquals(16, customState.copy(drawerStyle = AppDrawerStyle.TAB).labelStyleForDrawer().labelSizeSp)
+    }
+
+    @Test
+    fun `built-in Clock plus Now Playing widget places at top and stacked widgets move together`() {
+        val withBuiltIn = addHomeWidgetToGridState(
+            state = baseState,
+            appWidgetId = -1001,
+            pageIndex = 0,
+            colSpan = 4,
+            rowSpan = 2,
+            isBuiltInClockNowPlaying = true,
+            preferTopRow = true
+        )
+        val builtIn = withBuiltIn.homeWidgets.single()
+        assertEquals(0, builtIn.row)
+        assertTrue(builtIn.isBuiltInClockNowPlaying)
+
+        val stackedState = withBuiltIn.copy(
+            homeWidgets = listOf(
+                builtIn.copy(stackGroupId = "s1", stackOrder = 0),
+                HomeWidgetItem(appWidgetId = 99, pageIndex = 0, col = 0, row = 0, colSpan = 4, rowSpan = 2, stackGroupId = "s1", stackOrder = 1)
+            )
+        )
+        val moved = moveHomeWidgetOnGridState(
+            state = stackedState,
+            appWidgetId = -1001,
+            targetPage = 0,
+            targetCol = 0,
+            targetRow = 2,
+            targetColSpan = 4,
+            targetRowSpan = 2
+        )
+        assertTrue(moved.homeWidgets.all { it.row == 2 })
     }
 
     @Test

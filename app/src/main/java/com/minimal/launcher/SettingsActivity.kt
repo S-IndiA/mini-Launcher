@@ -7,7 +7,9 @@ import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.widget.Toast
+import kotlin.system.exitProcess
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -24,10 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.minimal.launcher.data.LauncherHandoverImporter
-import com.minimal.launcher.media.NowPlayingListenerService
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SettingsSubMenu
+import com.minimal.launcher.ui.components.DrawerBackgroundStorage
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
@@ -52,14 +54,20 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private var pendingHandoverPreview by mutableStateOf<LauncherHandoverImporter.ImportedLayoutPreview?>(null)
-    private var showNowPlayingPermissionDialog by mutableStateOf(false)
-    private var awaitingNotificationPermission by mutableStateOf(false)
 
     private val customWallpaperPicker = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null && WallpaperStorage.saveFromUri(this, uri)) {
             controller.bumpWallpaperRevision()
+        }
+    }
+
+    private val customDrawerBgPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null && DrawerBackgroundStorage.saveFromUri(this, uri)) {
+            controller.bumpDrawerBackgroundImageRevision()
         }
     }
 
@@ -192,14 +200,24 @@ class SettingsActivity : ComponentActivity() {
                         },
                         onSelectThemeMode = controller::setThemeMode,
                         onSelectDrawerStyle = controller::setDrawerStyle,
-                        onToggleBottomAlignedApps = controller::setBottomAlignedApps,
-                        onDrawerTransparencyChange = controller::setDrawerTransparencyPercent,
-                        onFolderTransparencyChange = controller::setFolderTransparencyPercent,
+                        onToggleCategoriesAlignBottom = controller::setCategoriesAlignBottom,
+                        onToggleTabsAlignBottom = controller::setTabsAlignBottom,
                         onSelectFolderSortMode = controller::setFolderSortMode,
-                        onSelectDrawerBackgroundMode = controller::setDrawerBackgroundMode,
+                        onSelectDrawerBackgroundSource = controller::setDrawerBackgroundSource,
+                        onSetDrawerBackgroundColor = controller::setDrawerBackgroundColor,
+                        onPickCustomDrawerBackgroundImage = { customDrawerBgPicker.launch("image/*") },
                         onSelectDrawerBackgroundFilter = controller::setDrawerBackgroundFilter,
                         onDrawerFilterIntensityChange = controller::setDrawerFilterIntensityPercent,
                         onSetDrawerFilterCustomColor = controller::setDrawerFilterCustomColor,
+                        onSelectHorizontalPageIndicatorStyle = controller::setHorizontalPageIndicatorStyle,
+                        onToggleHorizontalLoopPages = controller::setHorizontalLoopPages,
+                        onToggleVerticalFastScrollbar = controller::setVerticalFastScrollbar,
+                        onSelectTabRailAlignment = controller::setTabRailAlignment,
+                        onToggleTabRailCollapsible = controller::setTabRailCollapsible,
+                        onToggleRememberLastOpenTab = controller::setRememberLastOpenTab,
+                        onToggleTabCategoryVisibility = controller::toggleTabCategoryVisibility,
+                        onUpdateHomeLabelStyle = controller::updateHomeLabelStyle,
+                        onUpdateDrawerLabelStyle = controller::updateDrawerLabelStyle,
                         onSelectIconPack = controller::setIconPackMode,
                         onIconPackToneChange = controller::setIconPackTonePercent,
                         onIconPackMaterialYouChange = controller::setIconPackUseMaterialYou,
@@ -211,6 +229,8 @@ class SettingsActivity : ComponentActivity() {
                         onSetMainHomePage = controller::setMainHomePageIndex,
                         onToggleMinimalPinnedPackage = controller::toggleMinimalPinnedPackage,
                         onMoveMinimalPinnedApp = controller::moveMinimalPinnedApp,
+                        onToggleMinimalTwoColumns = controller::setMinimalTwoColumns,
+                        onSetMinimalLabelSizeSp = controller::setMinimalLabelSizeSp,
                         onToggleMinimalShowClock = controller::setMinimalShowClock,
                         onToggleMinimalShowDate = controller::setMinimalShowDate,
                         onToggleMinimalShowWeather = controller::setMinimalShowWeather,
@@ -223,19 +243,8 @@ class SettingsActivity : ComponentActivity() {
                         onDrawerIconSizeChange = controller::setDrawerIconSizeDp,
                         onDockIconSizeSameAsHomeChange = controller::setDockIconSizeSameAsHome,
                         onDrawerIconSizeSameAsHomeChange = controller::setDrawerIconSizeSameAsHome,
-                        onToggleShowHomeLabels = controller::setShowHomeLabels,
                         onToggleShowDockLabels = controller::setShowDockLabels,
-                        onToggleShowDrawerLabels = controller::setShowDrawerLabels,
                         onToggleShowDock = controller::setShowDock,
-                        onToggleNowPlaying = { enabled ->
-                            if (!enabled) {
-                                controller.setNowPlayingEnabled(false)
-                            } else if (NowPlayingListenerService.isPermissionGranted(this@SettingsActivity)) {
-                                controller.setNowPlayingEnabled(true)
-                            } else {
-                                showNowPlayingPermissionDialog = true
-                            }
-                        },
                         onToggleShowRecentApps = controller::setShowRecentApps,
                         onSelectDrawerTransitionStyle = controller::setDrawerTransitionStyle,
                         onToggleDockApp = controller::toggleDockApp,
@@ -253,10 +262,8 @@ class SettingsActivity : ComponentActivity() {
                         onSetDockGridDimensions = controller::setDockGridDimensions,
                         onSetGestureAction = controller::setGestureAction,
                         onSetGestureAppTarget = controller::setGestureAppTarget,
-                        onToggleMinimalMode = controller::setMinimalMode,
                         onToggleBlurBehindOverlays = controller::setEnableBlurBehindOverlays,
                         onUpdateSurfaceConfig = controller::updateSurfaceConfig,
-                        onToggleLayoutSwitchQuickSetting = controller::setShowLayoutSwitchQuickSetting,
                         onSelectWorkProfileMode = controller::setWorkProfileMode,
                         onToggleWorkProfileInHvAsFolder = controller::setWorkProfileInHvAsFolder,
                         onToggleWorkFirstInHvMode = controller::setWorkFirstInHvMode,
@@ -285,6 +292,16 @@ class SettingsActivity : ComponentActivity() {
                         onAssignAppsToCategory = controller::assignAppsToCategory,
                         onUnhideApp = controller::unhideApp,
                         onHideApp = controller::hideApp,
+                        onRestartLauncher = {
+                            controller.flushStateSyncAndClearCaches()
+                            val restartIntent = Intent(this@SettingsActivity, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            }
+                            startActivity(restartIntent)
+                            finishAffinity()
+                            Process.killProcess(Process.myPid())
+                            exitProcess(0)
+                        },
                         onRerunSetup = {
                             controller.resetSetup()
                             returnToLauncher()
@@ -297,50 +314,6 @@ class SettingsActivity : ComponentActivity() {
                             launchDefaultLauncherPickerSafe()
                         }
                     )
-
-                    if (showNowPlayingPermissionDialog) {
-                        AlertDialog(
-                            onDismissRequest = {
-                                showNowPlayingPermissionDialog = false
-                                controller.setNowPlayingEnabled(false)
-                            },
-                            title = { Text("Enable Notification Access") },
-                            text = {
-                                Text(
-                                    text = "Now Playing reads active media session metadata and playback controls while leaving notification messages private. Grant Notification Access on the next screen to enable it.",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    showNowPlayingPermissionDialog = false
-                                    awaitingNotificationPermission = true
-                                    try {
-                                        startActivity(NowPlayingListenerService.createPermissionSettingsIntent())
-                                    } catch (_: Exception) {
-                                        awaitingNotificationPermission = false
-                                        controller.setNowPlayingEnabled(false)
-                                        Toast.makeText(
-                                            this@SettingsActivity,
-                                            "Unable to open Notification Access settings",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }) {
-                                    Text("Open Settings")
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = {
-                                    showNowPlayingPermissionDialog = false
-                                    awaitingNotificationPermission = false
-                                    controller.setNowPlayingEnabled(false)
-                                }) {
-                                    Text("Cancel")
-                                }
-                            }
-                        )
-                    }
 
                     pendingHandoverPreview?.let { preview ->
                         AlertDialog(
@@ -391,13 +364,6 @@ class SettingsActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         controller.refreshApps()
-        val granted = NowPlayingListenerService.isPermissionGranted(this)
-        if (awaitingNotificationPermission) {
-            awaitingNotificationPermission = false
-            controller.setNowPlayingEnabled(granted)
-        } else if (controller.uiState.value.nowPlayingEnabled && !granted) {
-            controller.setNowPlayingEnabled(false)
-        }
     }
 
     private fun launchDefaultLauncherPickerSafe() {

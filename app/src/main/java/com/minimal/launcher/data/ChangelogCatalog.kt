@@ -13,6 +13,17 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 46,
+            versionName = "0.0.46-beta",
+            highlights = listOf(
+                "Fixed invisible/clipped icon labels across Light/Dark themes and live wallpapers via the universal Wallpaper Label Contrast Engine, safe white+shadow fallback when WallpaperColors is null, flex cell sizing, and dedicated Show Labels, Size & Auto/Custom Color controls inside Home Screen and every App Drawer layout.",
+                "Added universal Edit Mode zoom-out across Home (Standard Grid & Minimal Text) and all 4 App Drawer modes, long-press-to-edit on Home items with swallowed pointer release, and strict Edit Mode launch locks preventing accidental app/widget launches.",
+                "Added built-in stackable Clock + Now Playing widget on fresh start (with swipeable widget stacks, page indicator dots, and automatic full-width Clock expansion when idle), replacing the legacy Dock Search/Media pill.",
+                "Redesigned Tab Mode with a vertical scroll-wheel edge rail (Left/Right alignment, Always Expanded/Collapsible modes, tab visibility & Last Open Tab memory), bottom-aligned Categories & Tab Mode defaults, Categories open-folder swipe-down step-back, Horizontal page indicators & looping, and Vertical A–Z fast scrollbar.",
+                "Added App Drawer Custom Background sources (System Wallpaper, Solid Color, Custom Image) with stacked filters, pre-warmed 60/120fps drawer animations with static blur, Minimal Home Two-Column layout & font size controls, Live Theme Preview Card, separate top-level Gestures & System menus (with Long Press, Quick Settings & Restart Launcher), and v4 schema backups."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 45,
             versionName = "0.0.45-beta",
             highlights = listOf(

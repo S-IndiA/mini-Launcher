@@ -5,6 +5,8 @@ import com.minimal.launcher.data.DrawerSpacingConfig
 import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.LauncherInputValidator
+import com.minimal.launcher.data.MinimalTextColorMode
+import com.minimal.launcher.data.SectionLabelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,7 +68,7 @@ class LauncherInputValidatorTest {
             HomeSpacingConfig(
                 horizontalMarginDp = -10,
                 verticalMarginDp = 99,
-                cellSpacingDp = 40,
+                dockBottomMarginDp = 99,
                 dockHorizontalPaddingDp = 1,
                 dockVerticalPaddingDp = 80,
                 dockIconSpacingDp = -4
@@ -74,7 +76,7 @@ class LauncherInputValidatorTest {
         )
         assertEquals(0, home.horizontalMarginDp)
         assertEquals(48, home.verticalMarginDp)
-        assertEquals(24, home.cellSpacingDp)
+        assertEquals(48, home.dockBottomMarginDp)
         assertEquals(4, home.dockHorizontalPaddingDp)
         assertEquals(24, home.dockVerticalPaddingDp)
         assertEquals(0, home.dockIconSpacingDp)
@@ -87,11 +89,11 @@ class LauncherInputValidatorTest {
         assertEquals(0, folder.iconLabelGapDp)
 
         val drawer = LauncherInputValidator.clampDrawerSpacing(
-            DrawerSpacingConfig(horizontalMarginDp = -2, itemRowSpacingDp = 50, cellPaddingDp = 40)
+            DrawerSpacingConfig(horizontalMarginDp = -2, verticalMarginDp = 70, topBarClearanceDp = 80)
         )
         assertEquals(0, drawer.horizontalMarginDp)
-        assertEquals(28, drawer.itemRowSpacingDp)
-        assertEquals(16, drawer.cellPaddingDp)
+        assertEquals(48, drawer.verticalMarginDp)
+        assertEquals(36, drawer.topBarClearanceDp)
     }
 
     @Test
@@ -113,5 +115,24 @@ class LauncherInputValidatorTest {
 
         assertEquals(0xFF336699L, LauncherInputValidator.sanitizeOpaqueColorArgb(0x20336699L))
         assertEquals(0xFFFFFFFFL, LauncherInputValidator.sanitizeOpaqueColorArgb(0x00FFFFFFL))
+    }
+
+    @Test
+    fun `label validators prevent invisible 0sp or transparent custom colors`() {
+        assertEquals(LauncherInputValidator.MIN_GRID_LABEL_SP, LauncherInputValidator.clampGridLabelSizeSp(0))
+        assertEquals(LauncherInputValidator.MAX_GRID_LABEL_SP, LauncherInputValidator.clampGridLabelSizeSp(50))
+        assertEquals(LauncherInputValidator.MIN_MINIMAL_LABEL_SP, LauncherInputValidator.clampMinimalLabelSizeSp(2))
+        assertEquals(LauncherInputValidator.MAX_MINIMAL_LABEL_SP, LauncherInputValidator.clampMinimalLabelSizeSp(64))
+
+        val clamped = LauncherInputValidator.clampLabelStyle(
+            SectionLabelStyle(
+                showLabels = true,
+                labelSizeSp = 0,
+                colorMode = MinimalTextColorMode.CUSTOM,
+                customColorArgb = 0x00123456L
+            )
+        )
+        assertEquals(LauncherInputValidator.MIN_GRID_LABEL_SP, clamped.labelSizeSp)
+        assertEquals(0xFF123456L, clamped.customColorArgb)
     }
 }
