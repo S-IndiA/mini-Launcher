@@ -18,6 +18,7 @@ import com.minimal.launcher.data.LauncherThemeMode
 import com.minimal.launcher.data.MinimalHorizontalAlign
 import com.minimal.launcher.data.MinimalTextColorMode
 import com.minimal.launcher.data.SectionLabelStyle
+import com.minimal.launcher.data.WorkPlacementOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -141,7 +142,7 @@ class LauncherUiStateTest {
 
     @Test
     fun `moveHomeAppsOnGridState detaches moved folder apps and overflows full pages`() {
-        val fullPageApps = (0 until 19).map { "pkg.full.$it" }
+        val fullPageApps = (0 until 27).map { "pkg.full.$it" }
         val positions = fullPageApps.mapIndexed { idx, pkg ->
             pkg to HomeAppPosition(
                 gridColToFraction(idx % HOME_GRID_COLS),
@@ -164,7 +165,7 @@ class LauncherUiStateTest {
             orderedPackages = listOf("pkg.x", "pkg.y"),
             targetPage = 0,
             targetCol = 3,
-            targetRow = 4,
+            targetRow = 6,
             sourcePage = 0,
             sourceCol = 0,
             sourceRow = 0
@@ -222,11 +223,11 @@ class LauncherUiStateTest {
 
     @Test
     fun `findBottomRightFirstFreeCell scans from bottom-right to top-left`() {
-        assertEquals(3 to 4, findBottomRightFirstFreeCell(emptySet()))
-        assertEquals(2 to 4, findBottomRightFirstFreeCell(setOf(3 to 4)))
+        assertEquals(3 to 6, findBottomRightFirstFreeCell(emptySet()))
+        assertEquals(2 to 6, findBottomRightFirstFreeCell(setOf(3 to 6)))
         assertEquals(
-            3 to 3,
-            findBottomRightFirstFreeCell(setOf(0 to 4, 1 to 4, 2 to 4, 3 to 4))
+            3 to 5,
+            findBottomRightFirstFreeCell(setOf(0 to 6, 1 to 6, 2 to 6, 3 to 6))
         )
         val allOccupied = (0 until HOME_GRID_ROWS).flatMap { r ->
             (0 until HOME_GRID_COLS).map { c -> c to r }
@@ -244,7 +245,7 @@ class LauncherUiStateTest {
                 "pkg.custom" to HomeAppPosition(gridColToFraction(1), gridRowToFraction(1))
             ),
             homeWidgets = listOf(
-                HomeWidgetItem(appWidgetId = 7, pageIndex = 0, col = 2, row = 4, colSpan = 2, rowSpan = 1)
+                HomeWidgetItem(appWidgetId = 7, pageIndex = 0, col = 2, row = 6, colSpan = 2, rowSpan = 1)
             ),
             allowHomeOverlap = false
         )
@@ -260,14 +261,14 @@ class LauncherUiStateTest {
         val onePos = updated.homeAppPositions["pkg.one"]!!
         val twoPos = updated.homeAppPositions["pkg.two"]!!
         val threePos = updated.homeAppPositions["pkg.three"]!!
-        assertEquals(1 to 4, fractionToGridCol(onePos.xFraction) to fractionToGridRow(onePos.yFraction))
-        assertEquals(0 to 4, fractionToGridCol(twoPos.xFraction) to fractionToGridRow(twoPos.yFraction))
-        assertEquals(3 to 3, fractionToGridCol(threePos.xFraction) to fractionToGridRow(threePos.yFraction))
+        assertEquals(1 to 6, fractionToGridCol(onePos.xFraction) to fractionToGridRow(onePos.yFraction))
+        assertEquals(0 to 6, fractionToGridCol(twoPos.xFraction) to fractionToGridRow(twoPos.yFraction))
+        assertEquals(3 to 5, fractionToGridCol(threePos.xFraction) to fractionToGridRow(threePos.yFraction))
     }
 
     @Test
     fun `addAppsBottomRightToTopLeftState overflows onto next page cleanly`() {
-        val fullApps = (0 until 20).map { "pkg.full.$it" }
+        val fullApps = (0 until 28).map { "pkg.full.$it" }
         val positions = fullApps.mapIndexed { idx, pkg ->
             pkg to HomeAppPosition(
                 gridColToFraction(idx % HOME_GRID_COLS),
@@ -290,16 +291,19 @@ class LauncherUiStateTest {
         assertEquals(2, updated.homePageCount)
         assertEquals(1, updated.homeAppPages["pkg.overflow"])
         val overflowPos = updated.homeAppPositions["pkg.overflow"]!!
-        assertEquals(3 to 4, fractionToGridCol(overflowPos.xFraction) to fractionToGridRow(overflowPos.yFraction))
+        assertEquals(3 to 6, fractionToGridCol(overflowPos.xFraction) to fractionToGridRow(overflowPos.yFraction))
     }
 
     @Test
-    fun `AppDrawerStyle fromId maps all five styles and falls back to VERTICAL_GRID`() {
+    fun `AppDrawerStyle fromId maps all four styles and falls back to VERTICAL_GRID`() {
         assertEquals(AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.fromId("horizontal_grid"))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("vertical_grid"))
         assertEquals(AppDrawerStyle.FOLDERS, AppDrawerStyle.fromId("folders"))
         assertEquals(AppDrawerStyle.TAB, AppDrawerStyle.fromId("tab"))
-        assertEquals(AppDrawerStyle.MINIMAL, AppDrawerStyle.fromId("minimal"))
+        assertEquals(AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.fromId("pages"))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("scroll"))
+        assertEquals(AppDrawerStyle.TAB, AppDrawerStyle.fromId("tabs"))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("minimal"))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId(null))
         assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("unknown"))
     }
@@ -398,9 +402,7 @@ class LauncherUiStateTest {
         assertEquals(SettingsSubMenu.SYSTEM_UPDATES, SettingsSubMenu.fromId("gestures_system"))
 
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.WALLPAPER.parentMenu())
-        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.THEME.parentMenu())
         assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.LOOK_AND_FEEL.parentMenu())
-        assertEquals(SettingsSubMenu.PERSONALIZE, SettingsSubMenu.SPACING.parentMenu())
         assertEquals(SettingsSubMenu.ROOT, SettingsSubMenu.MISCELLANEOUS.parentMenu())
         assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.DOCK.parentMenu())
         assertEquals(SettingsSubMenu.HOME_SCREEN, SettingsSubMenu.MINIMAL_APPS.parentMenu())
@@ -426,13 +428,23 @@ class LauncherUiStateTest {
         assertEquals(LauncherThemeMode.SCHEDULED, LauncherThemeMode.fromId("scheduled"))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId(null))
         assertEquals(LauncherThemeMode.DARK, LauncherThemeMode.fromId("unknown"))
-        assertEquals("Categories", AppDrawerStyle.FOLDERS.title)
+        assertEquals("Folders", AppDrawerStyle.FOLDERS.title)
+        assertEquals("Personalization", SettingsSubMenu.PERSONALIZE.title)
     }
 
     @Test
-    fun `global 60dp defaults Same as Home sync and Dock default enabled behave consistently`() {
+    fun `global defaults 4x7 4x1 Dock enabled and Same as Home sync behave consistently`() {
         val defaultState = LauncherUiState()
         assertTrue(defaultState.showDock)
+        assertEquals(4, defaultState.homeGridCols)
+        assertEquals(7, defaultState.homeGridRows)
+        assertEquals(4, defaultState.drawerGridCols)
+        assertEquals(7, defaultState.drawerGridRows)
+        assertEquals(4, defaultState.dockGridCols)
+        assertEquals(1, defaultState.dockGridRows)
+        assertEquals(78, defaultState.openFolderOpacityPercent)
+        assertEquals(1, defaultState.closedFolderGridScale)
+        assertEquals(54, defaultState.minimalClockSizeSp)
         assertEquals(60, defaultState.homeIconSizeDp)
         assertEquals(60, defaultState.dockIconSizeDp)
         assertEquals(60, defaultState.drawerIconSizeDp)
@@ -480,7 +492,7 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `resolvedHvGridEntries interleaves compact folders handles workFirst and keeps order distinct`() {
+    fun `resolvedHvGridEntries interleaves compact folders handles WorkPlacementOrder and drawerFoldersFirst`() {
         val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
         val folder = DrawerFolderItem(id = "df_tools", name = "Tools", packages = listOf(bankApp.packageName))
         val state = baseState.copy(
@@ -488,7 +500,7 @@ class LauncherUiStateTest {
             drawerFolders = listOf(folder),
             hvDrawerOrder = listOf("app:${newApp.packageName}", "folder:df_tools", "app:${shopApp.packageName}"),
             workProfileInHvAsFolder = true,
-            workFirstInHvMode = true
+            workPlacementOrder = WorkPlacementOrder.FIRST
         )
         val entries = state.resolvedHvGridEntries(onlyWork = false)
         assertTrue(entries.first() is HvSlotItem.Folder)
@@ -502,6 +514,16 @@ class LauncherUiStateTest {
             ),
             entries.map { it.token }
         )
+
+        val workLastEntries = state.copy(workPlacementOrder = WorkPlacementOrder.LAST).resolvedHvGridEntries(onlyWork = false)
+        assertEquals("folder:__work_profile_folder__", workLastEntries.last().token)
+
+        val foldersFirstEntries = state.copy(
+            hvDrawerOrder = emptyList(),
+            drawerFoldersFirst = true,
+            workProfileInHvAsFolder = false
+        ).resolvedHvGridEntries(onlyWork = false)
+        assertTrue(foldersFirstEntries.first() is HvSlotItem.Folder)
 
         val workTabOnly = state.resolvedHvGridEntries(onlyWork = true)
         assertEquals(listOf("app:${workApp.packageName}"), workTabOnly.map { it.token })
@@ -557,8 +579,6 @@ class LauncherUiStateTest {
         assertFalse(tabsOff.effectiveBottomAlignedApps)
         assertFalse(horizontal.effectiveBottomAlignedApps)
         assertFalse(vertical.effectiveBottomAlignedApps)
-        assertFalse(baseState.copy(drawerStyle = AppDrawerStyle.MINIMAL).effectiveBottomAlignedApps)
-        assertEquals(AppDrawerStyle.MINIMAL, AppDrawerStyle.fromId("minimal"))
     }
 
     @Test
@@ -612,12 +632,12 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `drawer filter supportsCustomColor and minimal Home mode preserves Standard Grid items`() {
+    fun `drawer filter supportsCustomColor excludes frosted glass and minimal Home mode preserves Standard Grid items`() {
         assertFalse(DrawerBackgroundFilter.NONE.supportsCustomColor)
         assertFalse(DrawerBackgroundFilter.MONOCHROME.supportsCustomColor)
-        assertTrue(DrawerBackgroundFilter.FROSTED_GLASS.supportsCustomColor)
         assertTrue(DrawerBackgroundFilter.GRADIENT.supportsCustomColor)
         assertTrue(DrawerBackgroundFilter.VIGNETTE.supportsCustomColor)
+        assertEquals(DrawerBackgroundFilter.NONE, DrawerBackgroundFilter.fromId("frosted_glass"))
 
         val minimalHomeState = baseState.copy(
             homeMode = HomeMode.MINIMAL_TEXT,
@@ -676,7 +696,7 @@ class LauncherUiStateTest {
     }
 
     @Test
-    fun `work first prioritizes work container across categories tabs and minimal drawer columns`() {
+    fun `workPlacementOrder prioritizes work container across folders and tabs`() {
         val workApp = InstalledApp("com.corp.mail#work_10", "Main", "Corp Mail", ApplicationInfo.CATEGORY_UNDEFINED, false, isWorkProfile = true)
         val categories = DefaultCategories.initial + AppCategory("work", "Work", "Work apps")
         val state = baseState.copy(
@@ -687,13 +707,12 @@ class LauncherUiStateTest {
                 bankApp.packageName to "banking",
                 shopApp.packageName to "shopping"
             ),
-            workFirstInHvMode = true,
-            minimalDrawerTwoColumns = true,
-            minimalDrawerLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 22)
+            workPlacementOrder = WorkPlacementOrder.FIRST
         )
         assertEquals("work", state.orderedCategoriesForFoldersMode().first().id)
         assertEquals("work", state.tabCategoryGroups().first().category.id)
-        assertEquals(2, state.effectiveMinimalDrawerColumnCount)
-        assertEquals(22, state.copy(drawerStyle = AppDrawerStyle.MINIMAL).labelStyleForDrawer().labelSizeSp)
+        val lastState = state.copy(workPlacementOrder = WorkPlacementOrder.LAST)
+        assertEquals("work", lastState.orderedCategoriesForFoldersMode().last().id)
+        assertEquals("work", lastState.tabCategoryGroups().last().category.id)
     }
 }

@@ -59,7 +59,6 @@ import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextMuted
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
-import com.minimal.launcher.ui.theme.resolveComponentBorder
 import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 
 @Composable
@@ -71,7 +70,7 @@ fun FolderAddAppsButton(
         onClick = onClick,
         shape = CircleShape,
         color = SurfaceElevated.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, HairlineBorder),
+        border = null,
         modifier = modifier
             .padding(10.dp)
             .size(26.dp)
@@ -122,7 +121,7 @@ fun FolderAddAppsDialog(
                 Surface(
                     shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
                     color = resolveComponentContainerColor(alphaBoost = 0.08f),
-                    border = resolveComponentBorder(),
+                    border = null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight(0.56f)

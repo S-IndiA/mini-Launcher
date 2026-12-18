@@ -1,9 +1,5 @@
 package com.minimal.launcher
 
-import com.minimal.launcher.data.ComponentSurfaceConfig
-import com.minimal.launcher.data.DrawerSpacingConfig
-import com.minimal.launcher.data.FolderSpacingConfig
-import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.MinimalTextColorMode
 import com.minimal.launcher.data.SectionLabelStyle
@@ -48,52 +44,18 @@ class LauncherInputValidatorTest {
     }
 
     @Test
-    fun `clampSurfaceConfig keeps opaqueFilterPercent and transparencyPercent synchronized`() {
-        val solid = LauncherInputValidator.clampSurfaceConfig(
-            ComponentSurfaceConfig(transparencyPercent = 99, opaqueFilterPercent = 140)
-        )
-        assertEquals(100, solid.opaqueFilterPercent)
-        assertEquals(0, solid.transparencyPercent)
+    fun `clock size search scale and closed folder scale clamp safely within bounds`() {
+        assertEquals(28, LauncherInputValidator.clampMinimalClockSizeSp(10))
+        assertEquals(54, LauncherInputValidator.clampMinimalClockSizeSp(54))
+        assertEquals(96, LauncherInputValidator.clampMinimalClockSizeSp(150))
 
-        val clear = LauncherInputValidator.clampSurfaceConfig(
-            ComponentSurfaceConfig(transparencyPercent = 0, opaqueFilterPercent = -12)
-        )
-        assertEquals(0, clear.opaqueFilterPercent)
-        assertEquals(100, clear.transparencyPercent)
-    }
+        assertEquals(75, LauncherInputValidator.clampDrawerSearchSizePercent(40))
+        assertEquals(100, LauncherInputValidator.clampDrawerSearchSizePercent(100))
+        assertEquals(135, LauncherInputValidator.clampDrawerSearchSizePercent(200))
 
-    @Test
-    fun `spacing validators clamp extreme values within safe bounds`() {
-        val home = LauncherInputValidator.clampHomeSpacing(
-            HomeSpacingConfig(
-                horizontalMarginDp = -10,
-                verticalMarginDp = 99,
-                dockBottomMarginDp = 99,
-                dockHorizontalPaddingDp = 1,
-                dockVerticalPaddingDp = 80,
-                dockIconSpacingDp = -4
-            )
-        )
-        assertEquals(0, home.horizontalMarginDp)
-        assertEquals(48, home.verticalMarginDp)
-        assertEquals(48, home.dockBottomMarginDp)
-        assertEquals(4, home.dockHorizontalPaddingDp)
-        assertEquals(24, home.dockVerticalPaddingDp)
-        assertEquals(0, home.dockIconSpacingDp)
-
-        val folder = LauncherInputValidator.clampFolderSpacing(
-            FolderSpacingConfig(internalGridSpacingDp = 0, containerPaddingDp = 100, iconLabelGapDp = -1)
-        )
-        assertEquals(2, folder.internalGridSpacingDp)
-        assertEquals(36, folder.containerPaddingDp)
-        assertEquals(0, folder.iconLabelGapDp)
-
-        val drawer = LauncherInputValidator.clampDrawerSpacing(
-            DrawerSpacingConfig(horizontalMarginDp = -2, verticalMarginDp = 70, topBarClearanceDp = 80)
-        )
-        assertEquals(0, drawer.horizontalMarginDp)
-        assertEquals(48, drawer.verticalMarginDp)
-        assertEquals(36, drawer.topBarClearanceDp)
+        assertEquals(1, LauncherInputValidator.clampClosedFolderGridScale(0))
+        assertEquals(2, LauncherInputValidator.clampClosedFolderGridScale(2))
+        assertEquals(3, LauncherInputValidator.clampClosedFolderGridScale(9))
     }
 
     @Test

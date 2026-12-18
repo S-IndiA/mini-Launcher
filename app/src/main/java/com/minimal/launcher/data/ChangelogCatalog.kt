@@ -13,6 +13,17 @@ object ChangelogCatalog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionCode = 50,
+            versionName = "0.0.50-beta",
+            highlights = listOf(
+                "Lowered compatibility to Android 7.0+ (API 24) with guarded adaptive/themed icons, WallpaperColors shadow fallback, WindowCompat insets, and zero blur overhead.",
+                "Upgraded gestures to work across the entire screen (including icons, dock, folders, and widgets), fixed Dock-to-Home drag freezes, enabled seamless Drawer-to-Home drag-and-drop across all modes, and auto-closed the soft keyboard when search or dialogs end.",
+                "Redesigned Home & App Drawer grids to 4x7 Home / 4x7 Drawer / 4x1 Dock defaults with Live Mode Grid sliders, added a Dock Enable checkbox, a Home Edit Mode '+' pseudo-page and mini page scroll wheel, stackable Widgets on a swipeable Minimal Home page, and a Minimal Clock Size slider.",
+                "Refined App Drawer to Pages/Scroll/Folders/Tabs layouts with 3-dot top bar menu, correlated Search Bar alignment/shape/size controls, single-divider Recent Apps row, scaled closed folders (1x1 to 3x3), wallpaper-only immersive open folders with Opacity control and Minimal Mode, Folder-First toggle, D&D category ordering, and unified Work Profile dialog with First/Alphabetical/Last placement.",
+                "Renamed Appearance & Theme to Personalization with zero borders in launcher UI, giant rounded bordered boxes and Search Bar in Settings, grouped Home/Drawer/Dock icon & label controls, 1-unit precise sliders with long-press Reset icons, and Recents reset to root."
+            )
+        ),
+        ChangelogEntry(
             versionCode = 49,
             versionName = "0.0.49-beta",
             highlights = listOf(

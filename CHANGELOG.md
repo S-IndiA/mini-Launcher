@@ -2,6 +2,13 @@
 
 All notable changes to **mini-Launcher** are documented in this file.
 
+## [v0.0.50-beta] - 2026-12-18
+- Added **Android 7.0+ (`minSdk 24`)** compatibility with API-guarded adaptive icons, Android 13+ themed monochrome icon toggle hiding, safe `WallpaperColors` fallback, `WindowCompat` insets, and zero blur overhead.
+- Fixed universal swipe/double-tap gestures over icons, dock, folders, and widgets; resolved Dock-to-Home drag-and-drop freezes; enabled cross-mode Drawer-to-Home drag-and-drop; and auto-dismissed the soft keyboard when search or dialogs finish.
+- Replaced standalone Spacing/Padding menus with **Live Mode Grid** overlays (defaults: `4x7` Home, `4x7` Drawer, `4x1` Dock), added a 1-tap **Enable Dock** checkbox, Home Edit Mode zoom-out mini page wheel + right-end **`+` pseudo-page**, swipeable stackable **Widgets** page in Minimal Home, and a Minimal **Clock Size** slider.
+- Renamed drawer layouts to **Pages**, **Scroll**, **Folders**, and **Tabs**; replaced Drawer Edit icon with a **3-dot menu**; added correlated Search Bar alignment/shape/size controls, clean single-divider **Recent Apps** (`Top` | `Bottom`), closed folder scaling (`1x1` / `2x2` / `3x3`), animated wallpaper-only open folders with Opacity & 1/2-column **Minimal Mode**, `Folder First` sorting, D&D category ordering, unified Work Profile dialog (`First` | `Alphabetical` | `Last`), and visible Launcher icon in Drawer.
+- Overhauled **Personalization** & **Settings**: removed `Component Surface Style`, all launcher UI borders, and all blur/`Frosted Glass` effects; added Settings giant rounded bordered cards, top Settings Search Bar, Reset-to-Root on Recents swipe-close, dropdown-first selectors, grouped `Home`/`Drawer`/`Dock` icon & label controls, 1-unit precise sliders with long-press Reset buttons, and reorganized Backup/Restore/Update sections.
+
 ## [v0.0.49-beta] - 2026-12-18
 - Stopped automatically pinning the first N alphabetical drawer apps onto Dock and Minimal Home when empty; added optional **Show Recent Apps when empty** toggles in **Minimal Home** and **Dock Settings**.
 - Replaced Drawer layout buttons with a **Dropdown Menu** adding a 5th **Minimal Drawer** layout (pure A–Z text app list with a `1–2` column slider, label typography controls, A–Z fast scrubber, and Work tab support).

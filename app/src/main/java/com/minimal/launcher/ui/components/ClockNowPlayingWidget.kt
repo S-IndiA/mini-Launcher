@@ -50,15 +50,15 @@ import androidx.compose.ui.unit.sp
 import com.minimal.launcher.media.NowPlayingState
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.LocalAdaptiveLabelSpec
-import com.minimal.launcher.ui.theme.LocalComponentSurfaceConfig
 import com.minimal.launcher.ui.theme.SurfaceElevated
 import com.minimal.launcher.ui.theme.TextPrimary
 import com.minimal.launcher.ui.theme.TextSecondary
-import com.minimal.launcher.ui.theme.resolveComponentBorder
 import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Built-in stackable Clock + Now Playing widget:
@@ -76,32 +76,33 @@ fun ClockNowPlayingWidget(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val surfaceConfig = LocalComponentSurfaceConfig.current
     val adaptiveSpec = LocalAdaptiveLabelSpec.current
-    val isTranslucentSurface = surfaceConfig.opaqueFilterPercent < 45
-    val primaryColor = if (isTranslucentSurface) adaptiveSpec.textColor else TextPrimary
-    val secondaryColor = if (isTranslucentSurface) adaptiveSpec.secondaryTextColor else TextSecondary
-    val textShadow = if (isTranslucentSurface) adaptiveSpec.shadow else null
+    val primaryColor = TextPrimary
+    val secondaryColor = TextSecondary
+    val textShadow = adaptiveSpec.shadow
 
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    var currentTimeMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = LocalDateTime.now()
-            val delayMs = ((60 - now.second).coerceIn(1, 60) * 1000L)
+            currentTimeMillis = System.currentTimeMillis()
+            val sec = Calendar.getInstance().apply { timeInMillis = currentTimeMillis }.get(Calendar.SECOND)
+            val delayMs = ((60 - sec).coerceIn(1, 60) * 1000L)
             delay(delayMs.coerceAtMost(15_000L))
         }
     }
 
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
-    val timeText = remember(now, is24Hour) {
+    val locale = remember { Locale.getDefault() }
+    val currentDate = remember(currentTimeMillis) { Date(currentTimeMillis) }
+    val timeText = remember(currentTimeMillis, is24Hour, locale) {
         val pattern = if (is24Hour) "HH:mm" else "h:mm"
-        now.format(DateTimeFormatter.ofPattern(pattern))
+        SimpleDateFormat(pattern, locale).format(currentDate)
     }
-    val amPm = remember(now, is24Hour) {
-        if (is24Hour) "" else now.format(DateTimeFormatter.ofPattern("a"))
+    val amPm = remember(currentTimeMillis, is24Hour, locale) {
+        if (is24Hour) "" else SimpleDateFormat("a", locale).format(currentDate)
     }
-    val dateText = remember(now) {
-        now.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+    val dateText = remember(currentTimeMillis, locale) {
+        SimpleDateFormat("EEE, MMM d", locale).format(currentDate)
     }
 
     val activeMedia = nowPlaying.isVisible
@@ -109,7 +110,7 @@ fun ClockNowPlayingWidget(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = resolveComponentContainerColor(),
-        border = resolveComponentBorder(),
+        border = null,
         modifier = modifier.fillMaxSize()
     ) {
         Row(
@@ -180,11 +181,7 @@ fun ClockNowPlayingWidget(
                         .padding(start = 10.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            color = if (isTranslucentSurface) {
-                                Color.Black.copy(alpha = 0.22f)
-                            } else {
-                                SurfaceElevated.copy(alpha = 0.72f)
-                            }
+                            color = SurfaceElevated.copy(alpha = 0.65f)
                         )
                         .then(
                             if (!isEditMode) {

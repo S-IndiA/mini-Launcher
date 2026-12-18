@@ -1,6 +1,5 @@
 package com.minimal.launcher.ui.theme
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -14,13 +13,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.minimal.launcher.data.ComponentBorderStyle
-import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherThemeMode
-import java.time.LocalTime
+import java.util.Calendar
 
 data class LauncherPalette(
     val pureBlack: Color,
@@ -57,30 +53,14 @@ val LightLauncherPalette = LauncherPalette(
 
 val LocalLauncherPalette = staticCompositionLocalOf { DarkLauncherPalette }
 val LocalLauncherIsDark = staticCompositionLocalOf { true }
-val LocalComponentSurfaceConfig = staticCompositionLocalOf { ComponentSurfaceConfig() }
 
 @Composable
 @ReadOnlyComposable
 fun resolveComponentContainerColor(alphaBoost: Float = 0f): Color {
-    val config = LocalComponentSurfaceConfig.current
     val isDark = LocalLauncherIsDark.current
-    val base = Color(if (isDark) config.colorPreset.darkArgb else config.colorPreset.lightArgb)
-    val baseOpacity = config.opaqueFilterPercent.coerceIn(0, 100) / 100f
-    val opacity = (baseOpacity + alphaBoost).coerceIn(0f, 1f)
+    val base = if (isDark) Color(0xFF0E0E0F) else Color(0xFFFFFFFF)
+    val opacity = (0.78f + alphaBoost).coerceIn(0f, 1f)
     return base.copy(alpha = opacity)
-}
-
-@Composable
-@ReadOnlyComposable
-fun resolveComponentBorder(highlighted: Boolean = false): BorderStroke? {
-    val config = LocalComponentSurfaceConfig.current
-    val palette = LocalLauncherPalette.current
-    if (highlighted) return BorderStroke(2.dp, palette.accentWhite)
-    return when (config.borderStyle) {
-        ComponentBorderStyle.NONE -> null
-        ComponentBorderStyle.HAIRLINE -> BorderStroke(1.dp, palette.hairlineBorder)
-        ComponentBorderStyle.ACCENT -> BorderStroke(1.5.dp, palette.accentWhite.copy(alpha = 0.55f))
-    }
 }
 
 val PureBlack: Color
@@ -129,7 +109,7 @@ fun resolveIsDarkTheme(themeMode: LauncherThemeMode): Boolean = when (themeMode)
     LauncherThemeMode.LIGHT -> false
     LauncherThemeMode.SYSTEM -> isSystemInDarkTheme()
     LauncherThemeMode.SCHEDULED -> {
-        val hour = LocalTime.now().hour
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         hour !in 7 until 19
     }
 }
@@ -189,7 +169,6 @@ private fun minimalTypography(palette: LauncherPalette, fontStyle: LauncherFontS
 @Composable
 fun MinimalLauncherTheme(
     themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
-    surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     content: @Composable () -> Unit
 ) {
@@ -227,8 +206,7 @@ fun MinimalLauncherTheme(
 
     CompositionLocalProvider(
         LocalLauncherPalette provides palette,
-        LocalLauncherIsDark provides isDark,
-        LocalComponentSurfaceConfig provides surfaceConfig
+        LocalLauncherIsDark provides isDark
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

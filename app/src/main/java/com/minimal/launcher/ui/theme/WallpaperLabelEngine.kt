@@ -22,11 +22,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import com.minimal.launcher.data.DrawerBackgroundFilter
-import com.minimal.launcher.data.DrawerBackgroundSource
 import com.minimal.launcher.data.LauncherInputValidator
 import com.minimal.launcher.data.MinimalTextColorMode
 import com.minimal.launcher.data.SectionLabelStyle
-import com.minimal.launcher.ui.components.DrawerBackgroundStorage
 import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.WallpaperStorage
 
@@ -176,9 +174,6 @@ fun rememberHomeAdaptiveLabelSpec(
 @Composable
 fun rememberDrawerAdaptiveLabelSpec(
     style: SectionLabelStyle,
-    backgroundSource: DrawerBackgroundSource,
-    backgroundColorArgb: Long,
-    drawerImageRevision: Int,
     homeWallpaperId: String,
     homeWallpaperRevision: Int,
     filter: DrawerBackgroundFilter,
@@ -190,9 +185,6 @@ fun rememberDrawerAdaptiveLabelSpec(
 
     return remember(
         style,
-        backgroundSource,
-        backgroundColorArgb,
-        drawerImageRevision,
         homeWallpaperId,
         homeWallpaperRevision,
         systemColorsRev,
@@ -200,29 +192,15 @@ fun rememberDrawerAdaptiveLabelSpec(
         filterIntensityPercent,
         filterCustomColorArgb
     ) {
-        val baseSnapshot = when (backgroundSource) {
-            DrawerBackgroundSource.SOLID_COLOR -> {
-                val solid = Color(LauncherInputValidator.sanitizeOpaqueColorArgb(backgroundColorArgb, 0xFF0E0E10L))
-                val luma = solid.luminance()
-                WallpaperLuminanceSnapshot(luma, luma > 0.65f)
-            }
-            DrawerBackgroundSource.CUSTOM_IMAGE -> {
-                val bmp = DrawerBackgroundStorage.loadCustomBitmap(context)?.let {
+        val baseSnapshot = when (LauncherWallpaper.fromId(homeWallpaperId)) {
+            LauncherWallpaper.PURE_BLACK -> WallpaperLuminanceSnapshot(0f, false)
+            LauncherWallpaper.CUSTOM_IMAGE -> {
+                val bmp = WallpaperStorage.loadCustomBitmap(context)?.let {
                     runCatching { it.asAndroidBitmap() }.getOrNull()
                 }
-                val luma = sampleBitmapLuminance(bmp)
-                WallpaperLuminanceSnapshot(luma, (luma ?: 0f) > 0.65f)
+                WallpaperLuminanceSnapshot(sampleBitmapLuminance(bmp), false)
             }
-            DrawerBackgroundSource.SYSTEM_WALLPAPER -> when (LauncherWallpaper.fromId(homeWallpaperId)) {
-                LauncherWallpaper.PURE_BLACK -> WallpaperLuminanceSnapshot(0f, false)
-                LauncherWallpaper.CUSTOM_IMAGE -> {
-                    val bmp = WallpaperStorage.loadCustomBitmap(context)?.let {
-                        runCatching { it.asAndroidBitmap() }.getOrNull()
-                    }
-                    WallpaperLuminanceSnapshot(sampleBitmapLuminance(bmp), false)
-                }
-                LauncherWallpaper.SYSTEM -> sampleSystemWallpaperSnapshot(context)
-            }
+            LauncherWallpaper.SYSTEM -> sampleSystemWallpaperSnapshot(context)
         }
 
         val intensity = filterIntensityPercent.coerceIn(0, 100) / 100f
@@ -234,7 +212,6 @@ fun rememberDrawerAdaptiveLabelSpec(
         } else {
             val baseLuma = baseSnapshot.effectiveLuminance ?: if (baseSnapshot.supportsDarkText) 0.85f else 0.12f
             val blendWeight = when (filter) {
-                DrawerBackgroundFilter.FROSTED_GLASS -> (0.28f + 0.44f * intensity).coerceIn(0f, 0.82f)
                 DrawerBackgroundFilter.GRADIENT -> (0.58f * intensity).coerceIn(0f, 0.72f)
                 DrawerBackgroundFilter.VIGNETTE -> (0.35f * intensity).coerceIn(0f, 0.50f)
                 else -> 0f

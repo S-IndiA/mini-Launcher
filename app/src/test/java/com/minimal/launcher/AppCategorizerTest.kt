@@ -1,6 +1,7 @@
 package com.minimal.launcher.data
 
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -45,7 +46,7 @@ class AppCategorizerTest {
     }
 
     @Test
-    fun `suggests utilities for mini-Launcher`() {
+    fun `suggests utilities for mini-Launcher browsers and password managers`() {
         assertEquals(
             "utilities",
             AppCategorizer.suggestCategoryId(
@@ -55,17 +56,46 @@ class AppCategorizerTest {
                 availableCategoryIds = defaultIds
             )
         )
+        assertEquals(
+            "utilities",
+            AppCategorizer.suggestCategoryId(
+                packageName = "org.mozilla.firefox",
+                label = "Firefox",
+                androidCategory = ApplicationInfo.CATEGORY_UNDEFINED,
+                availableCategoryIds = defaultIds
+            )
+        )
     }
 
     @Test
-    fun `falls back to Android category when no keyword matches`() {
+    fun `falls back to Android category on API 26 plus and ignores it safely on API 24`() {
         assertEquals(
             "entertainment",
             AppCategorizer.suggestCategoryId(
                 packageName = "com.unknown.puzzle",
                 label = "Puzzle Quest",
+                androidCategory = ApplicationInfo.CATEGORY_UNDEFINED,
+                availableCategoryIds = defaultIds,
+                sdkInt = Build.VERSION_CODES.N
+            )
+        )
+        assertEquals(
+            "entertainment",
+            AppCategorizer.suggestCategoryId(
+                packageName = "com.example.foobar",
+                label = "Foobar App",
                 androidCategory = ApplicationInfo.CATEGORY_GAME,
-                availableCategoryIds = defaultIds
+                availableCategoryIds = defaultIds,
+                sdkInt = Build.VERSION_CODES.O
+            )
+        )
+        assertNull(
+            AppCategorizer.suggestCategoryId(
+                packageName = "com.example.foobar",
+                label = "Foobar App",
+                androidCategory = ApplicationInfo.CATEGORY_GAME,
+                availableCategoryIds = defaultIds,
+                sdkInt = Build.VERSION_CODES.N
             )
         )
     }

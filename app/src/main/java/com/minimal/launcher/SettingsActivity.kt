@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.service.quicksettings.TileService
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.core.view.WindowCompat
 import kotlin.system.exitProcess
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -29,12 +31,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.minimal.launcher.caffeine.CaffeineController
 import com.minimal.launcher.data.LauncherHandoverImporter
+import com.minimal.launcher.data.LiveGridEditorTarget
 import com.minimal.launcher.ui.LauncherController
 import com.minimal.launcher.ui.SettingsScreen
 import com.minimal.launcher.ui.SettingsSubMenu
-import com.minimal.launcher.ui.components.DrawerBackgroundStorage
 import com.minimal.launcher.ui.components.IconPackStyle
-import com.minimal.launcher.ui.components.LauncherWallpaper
 import com.minimal.launcher.ui.components.LocalIconPackStyle
 import com.minimal.launcher.ui.components.WallpaperStorage
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
@@ -63,14 +64,6 @@ class SettingsActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null && WallpaperStorage.saveFromUri(this, uri)) {
             controller.bumpWallpaperRevision()
-        }
-    }
-
-    private val customDrawerBgPicker = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null && DrawerBackgroundStorage.saveFromUri(this, uri)) {
-            controller.bumpDrawerBackgroundImageRevision()
         }
     }
 
@@ -126,6 +119,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK)
@@ -141,11 +135,14 @@ class SettingsActivity : ComponentActivity() {
                     .setLabel("Launcher Settings")
                     .build()
             )
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             @Suppress("DEPRECATION")
             setTaskDescription(ActivityManager.TaskDescription("Launcher Settings"))
         }
 
+        if (savedInstanceState == null && !hasDeepLinkSection(intent)) {
+            controller.setActiveSettingsSubMenu(SettingsSubMenu.ROOT)
+        }
         handleIncomingIntent(intent)
 
         setContent {
@@ -178,7 +175,6 @@ class SettingsActivity : ComponentActivity() {
 
             MinimalLauncherTheme(
                 themeMode = uiState.themeMode,
-                surfaceConfig = uiState.surfaceConfig,
                 fontStyle = uiState.fontStyle
             ) {
                 CompositionLocalProvider(
@@ -208,9 +204,6 @@ class SettingsActivity : ComponentActivity() {
                         onToggleCategoriesAlignBottom = controller::setCategoriesAlignBottom,
                         onToggleTabsAlignBottom = controller::setTabsAlignBottom,
                         onSelectFolderSortMode = controller::setFolderSortMode,
-                        onSelectDrawerBackgroundSource = controller::setDrawerBackgroundSource,
-                        onSetDrawerBackgroundColor = controller::setDrawerBackgroundColor,
-                        onPickCustomDrawerBackgroundImage = { customDrawerBgPicker.launch("image/*") },
                         onSelectDrawerBackgroundFilter = controller::setDrawerBackgroundFilter,
                         onDrawerFilterIntensityChange = controller::setDrawerFilterIntensityPercent,
                         onSetDrawerFilterCustomColor = controller::setDrawerFilterCustomColor,
@@ -222,6 +215,8 @@ class SettingsActivity : ComponentActivity() {
                         onToggleRememberLastOpenTab = controller::setRememberLastOpenTab,
                         onToggleTabCategoryVisibility = controller::toggleTabCategoryVisibility,
                         onUpdateHomeLabelStyle = controller::updateHomeLabelStyle,
+                        onUpdateDockLabelStyle = controller::updateDockLabelStyle,
+                        onUpdateUnifiedDrawerLabelStyle = controller::updateUnifiedDrawerLabelStyle,
                         onUpdateDrawerLabelStyle = controller::updateDrawerLabelStyle,
                         onUpdateCategoryAppsLabelStyle = controller::updateCategoryAppsLabelStyle,
                         onSelectIconPack = controller::setIconPackMode,
@@ -229,12 +224,13 @@ class SettingsActivity : ComponentActivity() {
                         onSelectIconShape = controller::setIconShape,
                         onSelectWorkIconShape = controller::setWorkIconShape,
                         onToggleWorkIconShapeSameAsPersonal = controller::setWorkIconShapeSameAsPersonal,
+                        onToggleUseThemedIcons = controller::setUseThemedIcons,
                         onSelectFontStyle = controller::setFontStyle,
                         onSelectHomeMode = controller::setHomeMode,
                         onToggleMinimalPinnedPackage = controller::toggleMinimalPinnedPackage,
                         onMoveMinimalPinnedApp = controller::moveMinimalPinnedApp,
                         onSetMinimalColumns = controller::setMinimalColumns,
-                        onSetMinimalDrawerColumns = controller::setMinimalDrawerColumns,
+                        onSetMinimalClockSizeSp = controller::setMinimalClockSizeSp,
                         onSetMinimalHorizontalAlignFraction = controller::setMinimalHorizontalAlignFraction,
                         onSetMinimalVerticalAlignFraction = controller::setMinimalVerticalAlignFraction,
                         onToggleMinimalTwoColumns = controller::setMinimalTwoColumns,
@@ -258,6 +254,13 @@ class SettingsActivity : ComponentActivity() {
                         onToggleShowDockLabels = controller::setShowDockLabels,
                         onToggleShowDock = controller::setShowDock,
                         onToggleShowRecentApps = controller::setShowRecentApps,
+                        onToggleRecentAppsAlignBottom = controller::setRecentAppsAlignBottom,
+                        onToggleDrawerSearchAlignBottom = controller::setDrawerSearchAlignBottom,
+                        onSelectDrawerSearchShape = controller::setDrawerSearchShape,
+                        onDrawerSearchSizeChange = controller::setDrawerSearchSizePercent,
+                        onClosedFolderGridScaleChange = controller::setClosedFolderGridScale,
+                        onOpenFolderOpacityChange = controller::setOpenFolderOpacityPercent,
+                        onToggleDrawerFoldersFirst = controller::setDrawerFoldersFirst,
                         onSelectDrawerTransitionStyle = controller::setDrawerTransitionStyle,
                         onToggleDockApp = controller::toggleDockApp,
                         onSelectWallpaper = controller::setWallpaperId,
@@ -274,22 +277,17 @@ class SettingsActivity : ComponentActivity() {
                         onSetDockGridDimensions = controller::setDockGridDimensions,
                         onSetGestureAction = controller::setGestureAction,
                         onSetGestureAppTarget = controller::setGestureAppTarget,
-                        onToggleBlurBehindOverlays = controller::setEnableBlurBehindOverlays,
-                        onUpdateSurfaceConfig = controller::updateSurfaceConfig,
                         onSelectWorkProfileMode = controller::setWorkProfileMode,
                         onToggleWorkProfileInHvAsFolder = controller::setWorkProfileInHvAsFolder,
-                        onToggleWorkFirstInHvMode = controller::setWorkFirstInHvMode,
+                        onSelectWorkPlacementOrder = controller::setWorkPlacementOrder,
                         onReorderCategory = controller::reorderCategory,
                         onReorderTabCategory = controller::reorderTabCategory,
                         onReorderHvDrawerItem = controller::reorderHvDrawerItem,
-                        onUpdateHomeSpacing = controller::updateHomeSpacing,
-                        onResetHomeSpacing = controller::resetHomeSpacing,
-                        onUpdateFolderSpacing = controller::updateFolderSpacing,
-                        onResetFolderSpacing = controller::resetFolderSpacing,
-                        onUpdateDrawerSpacing = controller::updateDrawerSpacing,
-                        onResetDrawerSpacing = controller::resetDrawerSpacing,
-                        onOpenLiveSpacingEditor = { target ->
-                            controller.requestOpenLiveSpacingEditor(target)
+                        onSetCategoryCustomOrder = controller::setCategoryCustomOrder,
+                        onSetTabCategoryCustomOrder = controller::setTabCategoryCustomOrder,
+                        onSetHvDrawerCustomOrder = controller::setHvDrawerCustomOrder,
+                        onOpenLiveGridEditor = { target ->
+                            controller.requestOpenLiveGridEditor(target)
                             returnToLauncher()
                         },
                         onExportBackupJson = { exportBackupJsonLauncher.launch("mini-launcher-backup.json") },
@@ -367,6 +365,13 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            controller.setActiveSettingsSubMenu(SettingsSubMenu.ROOT)
+        }
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -376,6 +381,12 @@ class SettingsActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         controller.refreshApps()
+    }
+
+    private fun hasDeepLinkSection(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return intent.action == TileService.ACTION_QS_TILE_PREFERENCES ||
+            !intent.getStringExtra(EXTRA_SETTINGS_SECTION).isNullOrBlank()
     }
 
     private fun launchDefaultLauncherPickerSafe() {
@@ -414,6 +425,9 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun returnToLauncher() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val token = currentFocus?.windowToken ?: window.decorView.windowToken
+        if (token != null) imm?.hideSoftInputFromWindow(token, 0)
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

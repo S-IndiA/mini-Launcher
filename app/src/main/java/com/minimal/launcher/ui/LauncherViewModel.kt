@@ -10,24 +10,18 @@ import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppIconShape
 import com.minimal.launcher.data.AppRepository
 import com.minimal.launcher.data.AppUpdater
-import com.minimal.launcher.data.ComponentBorderStyle
-import com.minimal.launcher.data.ComponentSurfaceColor
-import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerBackgroundMode
-import com.minimal.launcher.data.DrawerBackgroundSource
 import com.minimal.launcher.data.DrawerFolderItem
-import com.minimal.launcher.data.DrawerSpacingConfig
+import com.minimal.launcher.data.DrawerSearchShape
 import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.FolderSortMode
-import com.minimal.launcher.data.FolderSpacingConfig
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
 import com.minimal.launcher.data.HomeFolderStyle
 import com.minimal.launcher.data.HomeMode
-import com.minimal.launcher.data.HomeSpacingConfig
 import com.minimal.launcher.data.HomeWidgetItem
 import com.minimal.launcher.data.IconPackManager
 import com.minimal.launcher.data.IconPackMode
@@ -36,19 +30,19 @@ import com.minimal.launcher.data.LauncherBackupManager
 import com.minimal.launcher.data.LauncherFontStyle
 import com.minimal.launcher.data.LauncherHandoverImporter
 import com.minimal.launcher.data.LauncherInputValidator
-import com.minimal.launcher.data.LauncherSpacingConfig
 import com.minimal.launcher.data.LauncherStateData
 import com.minimal.launcher.data.LauncherStorage
 import com.minimal.launcher.data.LauncherThemeMode
+import com.minimal.launcher.data.LiveGridEditorTarget
 import com.minimal.launcher.data.MinimalHorizontalAlign
 import com.minimal.launcher.data.MinimalTextColorMode
 import com.minimal.launcher.data.MinimalWeatherProvider
 import com.minimal.launcher.data.PageIndicatorStyle
 import com.minimal.launcher.data.SectionLabelStyle
-import com.minimal.launcher.data.SpacingEditorTarget
 import com.minimal.launcher.data.TabRailAlignment
 import com.minimal.launcher.data.ThirdPartyIconPack
 import com.minimal.launcher.data.UpdateCheckResult
+import com.minimal.launcher.data.WorkPlacementOrder
 import com.minimal.launcher.data.WorkProfileDisplayMode
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
@@ -114,10 +108,6 @@ data class LauncherUiState(
     val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
     val themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
-    val drawerBackgroundSource: DrawerBackgroundSource = DrawerBackgroundSource.SYSTEM_WALLPAPER,
-    val drawerBackgroundColor: Long = 0xFF0E0E10L,
-    val drawerBackgroundImageUri: String? = null,
-    val drawerBackgroundImageRevision: Int = 0,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,
     val iconPackUseMaterialYou: Boolean = false,
@@ -128,19 +118,22 @@ data class LauncherUiState(
     val drawerIconSizeDp: Int = 60,
     val dockIconSizeSameAsHome: Boolean = false,
     val drawerIconSizeSameAsHome: Boolean = false,
-    val showDockLabels: Boolean = false,
+    val dockLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 12),
+    val drawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val homeLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val horizontalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val verticalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
-    val minimalDrawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 18),
-    val minimalDrawerTwoColumns: Boolean = false,
     val showDock: Boolean = true,
     val dockUseRecentAppsWhenEmpty: Boolean = false,
     val showRecentApps: Boolean = true,
+    val recentAppsAlignBottom: Boolean = false,
     val recentAppPackages: List<String> = emptyList(),
+    val drawerSearchAlignBottom: Boolean = false,
+    val drawerSearchShape: DrawerSearchShape = DrawerSearchShape.PILL,
+    val drawerSearchSizePercent: Int = 100,
     val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
     val wallpaperId: String = "system",
     val wallpaperRevision: Int = 0,
@@ -167,10 +160,15 @@ data class LauncherUiState(
     val homeGridCols: Int = HOME_GRID_COLS,
     val homeGridRows: Int = HOME_GRID_ROWS,
     val drawerGridCols: Int = 4,
-    val drawerGridRows: Int = 6,
-    val dockGridCols: Int = 5,
+    val drawerGridRows: Int = 7,
+    val dockGridCols: Int = 4,
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
+    val drawerFoldersFirst: Boolean = false,
+    val closedFolderGridScale: Int = 1,
+    val openFolderOpacityPercent: Int = 78,
+    val folderMinimalModeIds: Set<String> = emptySet(),
+    val folderMinimalTwoColumnIds: Set<String> = emptySet(),
     val useDrawerFolders: Boolean = false,
     val horizontalPageIndicatorStyle: PageIndicatorStyle = PageIndicatorStyle.DOTS,
     val horizontalLoopPages: Boolean = false,
@@ -188,6 +186,7 @@ data class LauncherUiState(
     val minimalShowClock: Boolean = true,
     val minimalShowDate: Boolean = true,
     val minimalShowWeather: Boolean = true,
+    val minimalClockSizeSp: Int = 54,
     val minimalTwoColumns: Boolean = false,
     val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
     val minimalAlignFromBottom: Boolean = false,
@@ -209,30 +208,30 @@ data class LauncherUiState(
     val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
     val caffeineEnabled: Boolean = false,
     val caffeineTimeoutMinutes: Int = 0,
-    val enableBlurBehindOverlays: Boolean = true,
-    val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val workProfileInHvAsFolder: Boolean = false,
-    val workFirstInHvMode: Boolean = false,
+    val workPlacementOrder: WorkPlacementOrder = WorkPlacementOrder.ALPHABETICAL,
     val workProfileQuiet: Boolean = false,
     val workAutoGroupStatus: String = "none",
     val workPreGroupAssignments: Map<String, String> = emptyMap(),
-    val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
     val hvDrawerOrder: List<String> = emptyList(),
     val categoryOrder: List<String> = emptyList(),
     val tabCategoryOrder: List<String> = emptyList(),
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val lastSeenChangelogVersionCode: Int = 0,
-    val currentVersionCode: Int = 49,
-    val currentVersionName: String = "0.0.49-beta",
+    val currentVersionCode: Int = 50,
+    val currentVersionName: String = "0.0.50-beta",
     val updateStatus: UpdateUiStatus = UpdateUiStatus.Idle,
     val isDefaultLauncher: Boolean = false,
     val defaultLauncherLabel: String = "System Default",
     val searchQuery: String = "",
     val expandedCategoryId: String? = null
 ) {
+    val showDockLabels: Boolean
+        get() = dockLabelStyle.showLabels
+
     val effectiveDockIconSizeDp: Int
         get() = LauncherInputValidator.clampIconSizeDp(
             if (dockIconSizeSameAsHome) homeIconSizeDp else dockIconSizeDp
@@ -249,9 +248,6 @@ data class LauncherUiState(
     val effectiveMinimalColumnCount: Int
         get() = if (minimalTwoColumns) 2 else 1
 
-    val effectiveMinimalDrawerColumnCount: Int
-        get() = if (minimalDrawerTwoColumns) 2 else 1
-
     val showHomeLabels: Boolean
         get() = homeLabelStyle.showLabels
 
@@ -260,7 +256,6 @@ data class LauncherUiState(
         AppDrawerStyle.VERTICAL_GRID -> verticalLabelStyle
         AppDrawerStyle.FOLDERS -> categoriesLabelStyle
         AppDrawerStyle.TAB -> tabLabelStyle
-        AppDrawerStyle.MINIMAL -> minimalDrawerLabelStyle
     }
 
     val activeDrawerLabelStyle: SectionLabelStyle
@@ -273,7 +268,7 @@ data class LauncherUiState(
         get() = when (drawerStyle) {
             AppDrawerStyle.FOLDERS -> categoriesAlignBottom
             AppDrawerStyle.TAB -> tabsAlignBottom
-            AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.MINIMAL -> false
+            AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID -> false
         }
 
     val effectiveMainHomePageIndex: Int
@@ -393,11 +388,16 @@ data class LauncherUiState(
                 )
             }
         }
-        return if (workFirstInHvMode) {
-            val work = sorted.firstOrNull { it.id == "work" }
-            if (work != null) listOf(work) + sorted.filterNot { it.id == "work" } else sorted
-        } else {
-            sorted
+        return when (workPlacementOrder) {
+            WorkPlacementOrder.FIRST -> {
+                val work = sorted.firstOrNull { it.id == "work" }
+                if (work != null) listOf(work) + sorted.filterNot { it.id == "work" } else sorted
+            }
+            WorkPlacementOrder.LAST -> {
+                val work = sorted.firstOrNull { it.id == "work" }
+                if (work != null) sorted.filterNot { it.id == "work" } + listOf(work) else sorted
+            }
+            WorkPlacementOrder.ALPHABETICAL -> sorted
         }
     }
 
@@ -477,15 +477,24 @@ data class LauncherUiState(
             }
         }
 
-        return if (workFirstInHvMode) {
-            val workGroup = baseSorted.firstOrNull { it.category.id == "work" }
-            if (workGroup != null) {
-                listOf(workGroup) + baseSorted.filterNot { it.category.id == "work" }
-            } else {
-                baseSorted
+        return when (workPlacementOrder) {
+            WorkPlacementOrder.FIRST -> {
+                val workGroup = baseSorted.firstOrNull { it.category.id == "work" }
+                if (workGroup != null) {
+                    listOf(workGroup) + baseSorted.filterNot { it.category.id == "work" }
+                } else {
+                    baseSorted
+                }
             }
-        } else {
-            baseSorted
+            WorkPlacementOrder.LAST -> {
+                val workGroup = baseSorted.firstOrNull { it.category.id == "work" }
+                if (workGroup != null) {
+                    baseSorted.filterNot { it.category.id == "work" } + listOf(workGroup)
+                } else {
+                    baseSorted
+                }
+            }
+            WorkPlacementOrder.ALPHABETICAL -> baseSorted
         }
     }
 
@@ -525,24 +534,35 @@ data class LauncherUiState(
 
         val orderRank = hvDrawerOrder.withIndex().associate { (i, token) -> token to i }
         val sortable = buildList {
-            if (workFolderItem != null && !workFirstInHvMode) add(workFolderItem)
+            if (workFolderItem != null && workPlacementOrder == WorkPlacementOrder.ALPHABETICAL) {
+                add(workFolderItem)
+            }
             addAll(folderItems)
             addAll(looseAppItems)
-        }.sortedWith(
-            compareBy<HvSlotItem> { orderRank[it.token] ?: Int.MAX_VALUE }
-                .thenBy { it is HvSlotItem.App }
-                .thenBy { item ->
-                    when (item) {
-                        is HvSlotItem.Folder -> item.folder.name.lowercase()
-                        is HvSlotItem.App -> item.app.label.lowercase()
-                    }
-                }
-        )
+        }.sortedWith { a, b ->
+            val rankDiff = (orderRank[a.token] ?: Int.MAX_VALUE).compareTo(orderRank[b.token] ?: Int.MAX_VALUE)
+            if (rankDiff != 0) return@sortedWith rankDiff
+            if (drawerFoldersFirst) {
+                val folderDiff = (a is HvSlotItem.App).compareTo(b is HvSlotItem.App)
+                if (folderDiff != 0) return@sortedWith folderDiff
+            }
+            val aName = when (a) {
+                is HvSlotItem.Folder -> a.folder.name.lowercase()
+                is HvSlotItem.App -> a.app.label.lowercase()
+            }
+            val bName = when (b) {
+                is HvSlotItem.Folder -> b.folder.name.lowercase()
+                is HvSlotItem.App -> b.app.label.lowercase()
+            }
+            aName.compareTo(bName)
+        }
 
-        return if (workFolderItem != null && workFirstInHvMode) {
-            listOf(workFolderItem) + sortable
-        } else {
-            sortable
+        return when {
+            workFolderItem != null && workPlacementOrder == WorkPlacementOrder.FIRST ->
+                listOf(workFolderItem) + sortable
+            workFolderItem != null && workPlacementOrder == WorkPlacementOrder.LAST ->
+                sortable + listOf(workFolderItem)
+            else -> sortable
         }
     }
 
@@ -598,9 +618,7 @@ class LauncherController private constructor(private val appContext: Application
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
-    private val _activeSettingsSubMenu = MutableStateFlow(
-        SettingsSubMenu.fromId(storage.getLastSettingsSubMenu())
-    )
+    private val _activeSettingsSubMenu = MutableStateFlow(SettingsSubMenu.ROOT)
     val activeSettingsSubMenu: StateFlow<SettingsSubMenu> = _activeSettingsSubMenu.asStateFlow()
 
     private val _editingCategoryId = MutableStateFlow<String?>(null)
@@ -617,8 +635,8 @@ class LauncherController private constructor(private val appContext: Application
     private val _pendingFactoryResetSignal = MutableStateFlow(false)
     val pendingFactoryResetSignal: StateFlow<Boolean> = _pendingFactoryResetSignal.asStateFlow()
 
-    private val _pendingSpacingEditorSignal = MutableStateFlow<SpacingEditorTarget?>(null)
-    val pendingSpacingEditorSignal: StateFlow<SpacingEditorTarget?> = _pendingSpacingEditorSignal.asStateFlow()
+    private val _pendingLiveGridEditorSignal = MutableStateFlow<LiveGridEditorTarget?>(null)
+    val pendingLiveGridEditorSignal: StateFlow<LiveGridEditorTarget?> = _pendingLiveGridEditorSignal.asStateFlow()
 
     init {
         val caff = CaffeineController.ensureInitialized(appContext)
@@ -673,13 +691,13 @@ class LauncherController private constructor(private val appContext: Application
         return true
     }
 
-    fun requestOpenLiveSpacingEditor(target: SpacingEditorTarget) {
-        _pendingSpacingEditorSignal.value = target
+    fun requestOpenLiveGridEditor(target: LiveGridEditorTarget) {
+        _pendingLiveGridEditorSignal.value = target
     }
 
-    fun consumeOpenLiveSpacingEditor(): SpacingEditorTarget? {
-        val current = _pendingSpacingEditorSignal.value ?: return null
-        _pendingSpacingEditorSignal.value = null
+    fun consumeOpenLiveGridEditor(): LiveGridEditorTarget? {
+        val current = _pendingLiveGridEditorSignal.value ?: return null
+        _pendingLiveGridEditorSignal.value = null
         return current
     }
 
@@ -712,7 +730,7 @@ class LauncherController private constructor(private val appContext: Application
                     assignments = saved.assignments,
                     pinnedPackages = saved.pinnedPackages,
                     dockPackages = saved.dockPackages,
-                    hiddenPackages = saved.hiddenPackages,
+                    hiddenPackages = saved.hiddenPackages - appContext.packageName,
                     categoriesAlignBottom = saved.categoriesAlignBottom,
                     tabsAlignBottom = saved.tabsAlignBottom,
                     folderMatrixSize = saved.folderMatrixSize,
@@ -721,9 +739,6 @@ class LauncherController private constructor(private val appContext: Application
                     folderSortMode = saved.folderSortMode,
                     themeMode = saved.themeMode,
                     drawerBackgroundMode = saved.drawerBackgroundMode,
-                    drawerBackgroundSource = saved.drawerBackgroundSource,
-                    drawerBackgroundColor = saved.drawerBackgroundColor,
-                    drawerBackgroundImageUri = saved.drawerBackgroundImageUri,
                     iconPackMode = saved.iconPackMode,
                     iconPackTonePercent = saved.iconPackTonePercent,
                     iconPackUseMaterialYou = saved.iconPackUseMaterialYou,
@@ -734,19 +749,22 @@ class LauncherController private constructor(private val appContext: Application
                     drawerIconSizeDp = saved.drawerIconSizeDp,
                     dockIconSizeSameAsHome = saved.dockIconSizeSameAsHome,
                     drawerIconSizeSameAsHome = saved.drawerIconSizeSameAsHome,
-                    showDockLabels = saved.showDockLabels,
+                    dockLabelStyle = saved.dockLabelStyle,
+                    drawerLabelStyle = saved.drawerLabelStyle,
                     homeLabelStyle = saved.homeLabelStyle,
                     horizontalLabelStyle = saved.horizontalLabelStyle,
                     verticalLabelStyle = saved.verticalLabelStyle,
                     categoriesLabelStyle = saved.categoriesLabelStyle,
                     categoryAppsLabelStyle = saved.categoryAppsLabelStyle,
                     tabLabelStyle = saved.tabLabelStyle,
-                    minimalDrawerLabelStyle = saved.minimalDrawerLabelStyle,
-                    minimalDrawerTwoColumns = saved.minimalDrawerTwoColumns,
                     showDock = saved.showDock,
                     dockUseRecentAppsWhenEmpty = saved.dockUseRecentAppsWhenEmpty,
                     showRecentApps = saved.showRecentApps,
+                    recentAppsAlignBottom = saved.recentAppsAlignBottom,
                     recentAppPackages = mergedRecents,
+                    drawerSearchAlignBottom = saved.drawerSearchAlignBottom,
+                    drawerSearchShape = saved.drawerSearchShape,
+                    drawerSearchSizePercent = saved.drawerSearchSizePercent,
                     drawerTransitionStyle = saved.drawerTransitionStyle,
                     wallpaperId = saved.wallpaperId,
                     swipeUpAction = saved.swipeUpAction,
@@ -776,6 +794,11 @@ class LauncherController private constructor(private val appContext: Application
                     dockGridCols = saved.dockGridCols,
                     dockGridRows = saved.dockGridRows,
                     drawerStyle = saved.drawerStyle,
+                    drawerFoldersFirst = saved.drawerFoldersFirst,
+                    closedFolderGridScale = saved.closedFolderGridScale,
+                    openFolderOpacityPercent = saved.openFolderOpacityPercent,
+                    folderMinimalModeIds = saved.folderMinimalModeIds,
+                    folderMinimalTwoColumnIds = saved.folderMinimalTwoColumnIds,
                     useDrawerFolders = saved.useDrawerFolders,
                     horizontalPageIndicatorStyle = saved.horizontalPageIndicatorStyle,
                     horizontalLoopPages = saved.horizontalLoopPages,
@@ -793,6 +816,7 @@ class LauncherController private constructor(private val appContext: Application
                     minimalShowClock = saved.minimalShowClock,
                     minimalShowDate = saved.minimalShowDate,
                     minimalShowWeather = saved.minimalShowWeather,
+                    minimalClockSizeSp = saved.minimalClockSizeSp,
                     minimalTwoColumns = saved.minimalTwoColumns,
                     minimalHorizontalAlign = saved.minimalHorizontalAlign,
                     minimalAlignFromBottom = saved.minimalAlignFromBottom,
@@ -812,16 +836,13 @@ class LauncherController private constructor(private val appContext: Application
                     workIconShapeSameAsPersonal = saved.workIconShapeSameAsPersonal,
                     useThemedIcons = saved.useThemedIcons,
                     fontStyle = saved.fontStyle,
-                    enableBlurBehindOverlays = saved.enableBlurBehindOverlays,
-                    surfaceConfig = saved.surfaceConfig,
                     showLayoutSwitchQuickSetting = saved.showLayoutSwitchQuickSetting,
                     workProfileMode = saved.workProfileMode,
                     workProfileInHvAsFolder = saved.workProfileInHvAsFolder,
-                    workFirstInHvMode = saved.workFirstInHvMode,
+                    workPlacementOrder = saved.workPlacementOrder,
                     workProfileQuiet = workQuiet,
                     workAutoGroupStatus = saved.workAutoGroupStatus,
                     workPreGroupAssignments = saved.workPreGroupAssignments,
-                    spacingConfig = saved.spacingConfig,
                     drawerFolders = saved.drawerFolders,
                     hvDrawerOrder = saved.hvDrawerOrder,
                     categoryOrder = saved.categoryOrder,
@@ -1023,7 +1044,7 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     private fun pruneEmptyContainers(state: LauncherUiState): LauncherUiState {
-        if (state.installedApps.isEmpty()) return state
+        if (!state.setupCompleted || state.installedApps.isEmpty()) return state
         val visibleSet = state.visibleApps.map { it.packageName }.toSet()
         val updatedDrawerFolders = state.drawerFolders.mapNotNull { folder ->
             val rem = folder.packages.filter { it in visibleSet }.distinct()
@@ -1040,8 +1061,12 @@ class LauncherController private constructor(private val appContext: Application
                 countsByCat[catId] = (countsByCat[catId] ?: 0) + 1
             }
         }
-        val updatedCategories = state.categories.filter { cat ->
-            (!state.setupCompleted && cat.id == "other") || (countsByCat[cat.id] ?: 0) > 0
+        val updatedCategories = if (state.assignments.isEmpty()) {
+            state.categories
+        } else {
+            state.categories.filter { cat ->
+                (countsByCat[cat.id] ?: 0) > 0
+            }.ifEmpty { state.categories }
         }
         val remainingCatIds = updatedCategories.map { it.id }.toSet()
         val updatedAssignments = state.assignments.filterKeys { it in visibleSet }
@@ -1320,13 +1345,14 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun hideApps(packageNames: Set<String>) {
-        if (packageNames.isEmpty()) return
+        val allowedToHide = packageNames - appContext.packageName
+        if (allowedToHide.isEmpty()) return
         _uiState.update { state ->
             pruneEmptyContainers(
                 state.copy(
-                    hiddenPackages = state.hiddenPackages + packageNames,
-                    pinnedPackages = state.pinnedPackages - packageNames,
-                    dockPackages = state.dockPackages.filterNot { it in packageNames }
+                    hiddenPackages = (state.hiddenPackages + allowedToHide) - appContext.packageName,
+                    pinnedPackages = state.pinnedPackages - allowedToHide,
+                    dockPackages = state.dockPackages.filterNot { it in allowedToHide }
                 )
             )
         }
@@ -1376,7 +1402,7 @@ class LauncherController private constructor(private val appContext: Application
             when (state.drawerStyle) {
                 AppDrawerStyle.FOLDERS -> state.copy(categoriesAlignBottom = enabled)
                 AppDrawerStyle.TAB -> state.copy(tabsAlignBottom = enabled)
-                AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.MINIMAL -> state
+                AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.VERTICAL_GRID -> state
             }
         }
         persistCurrentState()
@@ -1496,6 +1522,35 @@ class LauncherController private constructor(private val appContext: Application
 
     fun addHomePage() {
         _uiState.update { it.copy(homePageCount = (it.homePageCount + 1).coerceAtMost(8)) }
+        persistCurrentState()
+    }
+
+    fun reorderHomePage(fromIndex: Int, toIndex: Int) {
+        val pageCount = _uiState.value.homePageCount
+        if (fromIndex !in 0 until pageCount || toIndex !in 0 until pageCount || fromIndex == toIndex) return
+        _uiState.update { state ->
+            val count = state.homePageCount
+            val order = (0 until count).toMutableList()
+            val moved = order.removeAt(fromIndex)
+            order.add(toIndex, moved)
+            val newIndexByOld = order.withIndex().associate { (newIdx, oldIdx) -> oldIdx to newIdx }
+            val updatedAppPages = state.homeAppPages.mapValues { (_, oldPage) ->
+                newIndexByOld[oldPage] ?: oldPage
+            }
+            val updatedWidgets = state.homeWidgets.map { w ->
+                w.copy(pageIndex = newIndexByOld[w.pageIndex] ?: w.pageIndex)
+            }
+            val updatedFolders = state.homeFolders.map { f ->
+                f.copy(pageIndex = newIndexByOld[f.pageIndex] ?: f.pageIndex)
+            }
+            val nextMain = newIndexByOld[state.effectiveMainHomePageIndex] ?: state.mainHomePageIndex
+            state.copy(
+                mainHomePageIndex = nextMain.coerceIn(0, (count - 1).coerceAtLeast(0)),
+                homeAppPages = updatedAppPages,
+                homeWidgets = updatedWidgets,
+                homeFolders = updatedFolders
+            )
+        }
         persistCurrentState()
     }
 
@@ -1793,6 +1848,77 @@ class LauncherController private constructor(private val appContext: Application
             val item = list.removeAt(fromIndex)
             list.add(clampedTarget, item)
             state.copy(dockPackages = list)
+        }
+        persistCurrentState()
+    }
+
+    fun moveDockAppToHome(
+        packageName: String,
+        targetPage: Int,
+        targetCol: Int,
+        targetRow: Int
+    ) {
+        _uiState.update { state ->
+            val withoutDock = state.copy(
+                dockPackages = state.dockPackages.filterNot { it == packageName }
+            )
+            moveHomeAppsOnGridState(
+                state = withoutDock,
+                orderedPackages = listOf(packageName),
+                targetPage = targetPage,
+                targetCol = targetCol,
+                targetRow = targetRow,
+                sourcePage = -1,
+                sourceCol = -1,
+                sourceRow = -1
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun moveHomeAppToDock(
+        packageName: String,
+        targetDockIndex: Int
+    ) {
+        _uiState.update { state ->
+            val maxAllowed = state.maxDockApps
+            val currentDock = state.dockPackages.take(maxAllowed).toMutableList()
+            val existingDockIdx = currentDock.indexOf(packageName)
+            val oldPage = state.homeAppPages[packageName] ?: 0
+            val oldPos = state.homeAppPositions[packageName]
+
+            var displacedPkg: String? = null
+            if (existingDockIdx >= 0) {
+                currentDock.removeAt(existingDockIdx)
+            } else if (currentDock.size >= maxAllowed && currentDock.isNotEmpty()) {
+                val replaceAt = targetDockIndex.coerceIn(0, currentDock.lastIndex)
+                displacedPkg = currentDock.removeAt(replaceAt)
+            }
+
+            val insertAt = targetDockIndex.coerceIn(0, currentDock.size)
+            currentDock.add(insertAt, packageName)
+
+            val updatedFolders = state.homeFolders.mapNotNull { folder ->
+                val rem = folder.packages.filterNot { it == packageName }
+                if (rem.isEmpty()) null else folder.copy(packages = rem)
+            }
+            var nextPinned = state.pinnedPackages.filterNot { it == packageName }
+            val nextPages = (state.homeAppPages - packageName).toMutableMap()
+            val nextPositions = (state.homeAppPositions - packageName).toMutableMap()
+
+            if (displacedPkg != null) {
+                if (displacedPkg !in nextPinned) nextPinned = nextPinned + displacedPkg
+                nextPages[displacedPkg] = oldPage
+                if (oldPos != null) nextPositions[displacedPkg] = oldPos
+            }
+
+            state.copy(
+                dockPackages = currentDock,
+                pinnedPackages = nextPinned,
+                homeAppPages = nextPages,
+                homeAppPositions = nextPositions,
+                homeFolders = updatedFolders
+            )
         }
         persistCurrentState()
     }
@@ -2194,13 +2320,33 @@ class LauncherController private constructor(private val appContext: Application
     }
 
     fun setShowDockLabels(show: Boolean) {
-        _uiState.update { it.copy(showDockLabels = show) }
+        updateDockLabelStyle { it.copy(showLabels = show) }
+    }
+
+    fun updateDockLabelStyle(transform: (SectionLabelStyle) -> SectionLabelStyle) {
+        _uiState.update { state ->
+            state.copy(dockLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.dockLabelStyle)))
+        }
         persistCurrentState()
     }
 
     fun setShowDrawerLabels(show: Boolean) {
-        val style = _uiState.value.drawerStyle
-        updateDrawerLabelStyle(style) { it.copy(showLabels = show) }
+        updateUnifiedDrawerLabelStyle { it.copy(showLabels = show) }
+    }
+
+    fun updateUnifiedDrawerLabelStyle(transform: (SectionLabelStyle) -> SectionLabelStyle) {
+        _uiState.update { state ->
+            val updated = LauncherInputValidator.clampLabelStyle(transform(state.drawerLabelStyle))
+            state.copy(
+                drawerLabelStyle = updated,
+                horizontalLabelStyle = updated,
+                verticalLabelStyle = updated,
+                categoriesLabelStyle = updated,
+                categoryAppsLabelStyle = updated,
+                tabLabelStyle = updated
+            )
+        }
+        persistCurrentState()
     }
 
     fun updateDrawerLabelStyle(
@@ -2208,36 +2354,94 @@ class LauncherController private constructor(private val appContext: Application
         transform: (SectionLabelStyle) -> SectionLabelStyle
     ) {
         _uiState.update { state ->
+            val updatedStyle = LauncherInputValidator.clampLabelStyle(transform(state.labelStyleForDrawer(style)))
             when (style) {
                 AppDrawerStyle.HORIZONTAL_GRID -> state.copy(
-                    horizontalLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.horizontalLabelStyle))
+                    drawerLabelStyle = updatedStyle,
+                    horizontalLabelStyle = updatedStyle
                 )
                 AppDrawerStyle.VERTICAL_GRID -> state.copy(
-                    verticalLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.verticalLabelStyle))
+                    drawerLabelStyle = updatedStyle,
+                    verticalLabelStyle = updatedStyle
                 )
                 AppDrawerStyle.FOLDERS -> state.copy(
-                    categoriesLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.categoriesLabelStyle))
+                    drawerLabelStyle = updatedStyle,
+                    categoriesLabelStyle = updatedStyle
                 )
                 AppDrawerStyle.TAB -> state.copy(
-                    tabLabelStyle = LauncherInputValidator.clampLabelStyle(transform(state.tabLabelStyle))
-                )
-                AppDrawerStyle.MINIMAL -> state.copy(
-                    minimalDrawerLabelStyle = LauncherInputValidator.clampMinimalDrawerLabelStyle(
-                        transform(state.minimalDrawerLabelStyle)
-                    )
+                    drawerLabelStyle = updatedStyle,
+                    tabLabelStyle = updatedStyle
                 )
             }
         }
         persistCurrentState()
     }
 
-    fun setMinimalDrawerTwoColumns(twoColumns: Boolean) {
-        _uiState.update { it.copy(minimalDrawerTwoColumns = twoColumns) }
+    fun setRecentAppsAlignBottom(alignBottom: Boolean) {
+        _uiState.update { it.copy(recentAppsAlignBottom = alignBottom) }
         persistCurrentState()
     }
 
-    fun setMinimalDrawerColumns(columns: Int) {
-        setMinimalDrawerTwoColumns(columns >= 2)
+    fun setDrawerSearchAlignBottom(alignBottom: Boolean) {
+        _uiState.update { it.copy(drawerSearchAlignBottom = alignBottom) }
+        persistCurrentState()
+    }
+
+    fun setDrawerSearchShape(shape: DrawerSearchShape) {
+        _uiState.update { it.copy(drawerSearchShape = shape) }
+        persistCurrentState()
+    }
+
+    fun setDrawerSearchSizePercent(percent: Int) {
+        _uiState.update {
+            it.copy(drawerSearchSizePercent = LauncherInputValidator.clampDrawerSearchSizePercent(percent))
+        }
+        persistCurrentState()
+    }
+
+    fun setClosedFolderGridScale(scale: Int) {
+        _uiState.update {
+            it.copy(closedFolderGridScale = LauncherInputValidator.clampClosedFolderGridScale(scale))
+        }
+        persistCurrentState()
+    }
+
+    fun setOpenFolderOpacityPercent(percent: Int) {
+        _uiState.update {
+            it.copy(openFolderOpacityPercent = LauncherInputValidator.clampOpaquePercent(percent))
+        }
+        persistCurrentState()
+    }
+
+    fun setDrawerFoldersFirst(foldersFirst: Boolean) {
+        _uiState.update { it.copy(drawerFoldersFirst = foldersFirst) }
+        persistCurrentState()
+    }
+
+    fun toggleFolderMinimalMode(folderId: String) {
+        if (folderId.isBlank()) return
+        _uiState.update { state ->
+            val next = if (folderId in state.folderMinimalModeIds) {
+                state.folderMinimalModeIds - folderId
+            } else {
+                state.folderMinimalModeIds + folderId
+            }
+            state.copy(folderMinimalModeIds = next)
+        }
+        persistCurrentState()
+    }
+
+    fun setFolderMinimalTwoColumns(folderId: String, twoColumns: Boolean) {
+        if (folderId.isBlank()) return
+        _uiState.update { state ->
+            val next = if (twoColumns) {
+                state.folderMinimalTwoColumnIds + folderId
+            } else {
+                state.folderMinimalTwoColumnIds - folderId
+            }
+            state.copy(folderMinimalTwoColumnIds = next)
+        }
+        persistCurrentState()
     }
 
     fun setDockUseRecentAppsWhenEmpty(enabled: Boolean) {
@@ -2470,6 +2674,11 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
+    fun setMinimalClockSizeSp(sizeSp: Int) {
+        _uiState.update { it.copy(minimalClockSizeSp = LauncherInputValidator.clampMinimalClockSizeSp(sizeSp)) }
+        persistCurrentState()
+    }
+
     fun setMainHomePageIndex(pageIndex: Int) {
         _uiState.update { state ->
             val clamped = pageIndex.coerceIn(0, (state.homePageCount - 1).coerceAtLeast(0))
@@ -2569,32 +2778,6 @@ class LauncherController private constructor(private val appContext: Application
         }
     }
 
-    fun setDrawerBackgroundSource(source: DrawerBackgroundSource) {
-        _uiState.update { it.copy(drawerBackgroundSource = source) }
-        persistCurrentState()
-    }
-
-    fun setDrawerBackgroundColor(argb: Long) {
-        _uiState.update {
-            it.copy(
-                drawerBackgroundSource = DrawerBackgroundSource.SOLID_COLOR,
-                drawerBackgroundColor = LauncherInputValidator.sanitizeOpaqueColorArgb(argb, 0xFF0E0E10L)
-            )
-        }
-        persistCurrentState()
-    }
-
-    fun bumpDrawerBackgroundImageRevision(uriString: String? = null) {
-        _uiState.update {
-            it.copy(
-                drawerBackgroundSource = DrawerBackgroundSource.CUSTOM_IMAGE,
-                drawerBackgroundImageUri = uriString ?: it.drawerBackgroundImageUri ?: "custom_drawer_bg.jpg",
-                drawerBackgroundImageRevision = it.drawerBackgroundImageRevision + 1
-            )
-        }
-        persistCurrentState()
-    }
-
     fun setDrawerBackgroundFilter(filter: DrawerBackgroundFilter) {
         _uiState.update { it.copy(drawerBackgroundFilter = filter) }
         persistCurrentState()
@@ -2649,27 +2832,6 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun setEnableBlurBehindOverlays(enabled: Boolean) {
-        _uiState.update {
-            it.copy(
-                enableBlurBehindOverlays = enabled,
-                surfaceConfig = it.surfaceConfig.copy(blurEnabled = enabled)
-            )
-        }
-        persistCurrentState()
-    }
-
-    fun updateSurfaceConfig(transform: (ComponentSurfaceConfig) -> ComponentSurfaceConfig) {
-        _uiState.update { state ->
-            val updated = LauncherInputValidator.clampSurfaceConfig(transform(state.surfaceConfig))
-            state.copy(
-                surfaceConfig = updated,
-                enableBlurBehindOverlays = updated.blurEnabled
-            )
-        }
-        persistCurrentState()
-    }
-
     fun setShowLayoutSwitchQuickSetting(show: Boolean) {
         _uiState.update { it.copy(showLayoutSwitchQuickSetting = show) }
         persistCurrentState()
@@ -2687,8 +2849,8 @@ class LauncherController private constructor(private val appContext: Application
         persistCurrentState()
     }
 
-    fun setWorkFirstInHvMode(workFirst: Boolean) {
-        _uiState.update { it.copy(workFirstInHvMode = workFirst) }
+    fun setWorkPlacementOrder(order: WorkPlacementOrder) {
+        _uiState.update { it.copy(workPlacementOrder = order) }
         persistCurrentState()
     }
 
@@ -2737,51 +2899,6 @@ class LauncherController private constructor(private val appContext: Application
                     workPreGroupAssignments = emptyMap()
                 )
             )
-        }
-        persistCurrentState()
-    }
-
-    fun updateHomeSpacing(transform: (HomeSpacingConfig) -> HomeSpacingConfig) {
-        _uiState.update { state ->
-            val updated = LauncherInputValidator.clampHomeSpacing(transform(state.spacingConfig.home))
-            state.copy(spacingConfig = state.spacingConfig.copy(home = updated))
-        }
-        persistCurrentState()
-    }
-
-    fun resetHomeSpacing() {
-        _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(home = HomeSpacingConfig()))
-        }
-        persistCurrentState()
-    }
-
-    fun updateFolderSpacing(transform: (FolderSpacingConfig) -> FolderSpacingConfig) {
-        _uiState.update { state ->
-            val updated = LauncherInputValidator.clampFolderSpacing(transform(state.spacingConfig.folder))
-            state.copy(spacingConfig = state.spacingConfig.copy(folder = updated))
-        }
-        persistCurrentState()
-    }
-
-    fun resetFolderSpacing() {
-        _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(folder = FolderSpacingConfig()))
-        }
-        persistCurrentState()
-    }
-
-    fun updateDrawerSpacing(transform: (DrawerSpacingConfig) -> DrawerSpacingConfig) {
-        _uiState.update { state ->
-            val updated = LauncherInputValidator.clampDrawerSpacing(transform(state.spacingConfig.drawer))
-            state.copy(spacingConfig = state.spacingConfig.copy(drawer = updated))
-        }
-        persistCurrentState()
-    }
-
-    fun resetDrawerSpacing() {
-        _uiState.update { state ->
-            state.copy(spacingConfig = state.spacingConfig.copy(drawer = DrawerSpacingConfig()))
         }
         persistCurrentState()
     }
@@ -2855,6 +2972,26 @@ class LauncherController private constructor(private val appContext: Application
                 hvDrawerOrder = state.hvDrawerOrder.filterNot { it == "folder:$folderId" }
             )
         }
+        persistCurrentState()
+    }
+
+    fun setHvDrawerCustomOrder(orderedTokens: List<String>) {
+        _uiState.update { it.copy(hvDrawerOrder = orderedTokens.distinct()) }
+        persistCurrentState()
+    }
+
+    fun setCategoryCustomOrder(orderedIds: List<String>) {
+        _uiState.update {
+            it.copy(
+                folderSortMode = FolderSortMode.CUSTOM,
+                categoryOrder = orderedIds.distinct()
+            )
+        }
+        persistCurrentState()
+    }
+
+    fun setTabCategoryCustomOrder(orderedIds: List<String>) {
+        _uiState.update { it.copy(tabCategoryOrder = orderedIds.distinct()) }
         persistCurrentState()
     }
 
@@ -3014,7 +3151,7 @@ class LauncherController private constructor(private val appContext: Application
                         assignments = data.assignments,
                         pinnedPackages = data.pinnedPackages,
                         dockPackages = data.dockPackages,
-                        hiddenPackages = data.hiddenPackages,
+                        hiddenPackages = data.hiddenPackages - appContext.packageName,
                         categoriesAlignBottom = data.categoriesAlignBottom,
                         tabsAlignBottom = data.tabsAlignBottom,
                         drawerTransparencyPercent = data.drawerTransparencyPercent,
@@ -3022,9 +3159,6 @@ class LauncherController private constructor(private val appContext: Application
                         folderSortMode = data.folderSortMode,
                         themeMode = data.themeMode,
                         drawerBackgroundMode = data.drawerBackgroundMode,
-                        drawerBackgroundSource = data.drawerBackgroundSource,
-                        drawerBackgroundColor = data.drawerBackgroundColor,
-                        drawerBackgroundImageUri = data.drawerBackgroundImageUri,
                         iconPackMode = data.iconPackMode,
                         iconPackTonePercent = data.iconPackTonePercent,
                         iconPackUseMaterialYou = data.iconPackUseMaterialYou,
@@ -3034,19 +3168,22 @@ class LauncherController private constructor(private val appContext: Application
                         drawerIconSizeDp = data.drawerIconSizeDp,
                         dockIconSizeSameAsHome = data.dockIconSizeSameAsHome,
                         drawerIconSizeSameAsHome = data.drawerIconSizeSameAsHome,
-                        showDockLabels = data.showDockLabels,
+                        dockLabelStyle = data.dockLabelStyle,
+                        drawerLabelStyle = data.drawerLabelStyle,
                         homeLabelStyle = data.homeLabelStyle,
                         horizontalLabelStyle = data.horizontalLabelStyle,
                         verticalLabelStyle = data.verticalLabelStyle,
                         categoriesLabelStyle = data.categoriesLabelStyle,
                         categoryAppsLabelStyle = data.categoryAppsLabelStyle,
                         tabLabelStyle = data.tabLabelStyle,
-                        minimalDrawerLabelStyle = data.minimalDrawerLabelStyle,
-                        minimalDrawerTwoColumns = data.minimalDrawerTwoColumns,
                         showDock = data.showDock,
                         dockUseRecentAppsWhenEmpty = data.dockUseRecentAppsWhenEmpty,
                         showRecentApps = data.showRecentApps,
+                        recentAppsAlignBottom = data.recentAppsAlignBottom,
                         recentAppPackages = data.recentAppPackages,
+                        drawerSearchAlignBottom = data.drawerSearchAlignBottom,
+                        drawerSearchShape = data.drawerSearchShape,
+                        drawerSearchSizePercent = data.drawerSearchSizePercent,
                         drawerTransitionStyle = data.drawerTransitionStyle,
                         wallpaperId = data.wallpaperId,
                         swipeUpAction = data.swipeUpAction,
@@ -3076,6 +3213,11 @@ class LauncherController private constructor(private val appContext: Application
                         dockGridCols = data.dockGridCols,
                         dockGridRows = data.dockGridRows,
                         drawerStyle = data.drawerStyle,
+                        drawerFoldersFirst = data.drawerFoldersFirst,
+                        closedFolderGridScale = data.closedFolderGridScale,
+                        openFolderOpacityPercent = data.openFolderOpacityPercent,
+                        folderMinimalModeIds = data.folderMinimalModeIds,
+                        folderMinimalTwoColumnIds = data.folderMinimalTwoColumnIds,
                         useDrawerFolders = data.useDrawerFolders,
                         horizontalPageIndicatorStyle = data.horizontalPageIndicatorStyle,
                         horizontalLoopPages = data.horizontalLoopPages,
@@ -3093,6 +3235,7 @@ class LauncherController private constructor(private val appContext: Application
                         minimalShowClock = data.minimalShowClock,
                         minimalShowDate = data.minimalShowDate,
                         minimalShowWeather = data.minimalShowWeather,
+                        minimalClockSizeSp = data.minimalClockSizeSp,
                         minimalTwoColumns = data.minimalTwoColumns,
                         minimalHorizontalAlign = data.minimalHorizontalAlign,
                         minimalAlignFromBottom = data.minimalAlignFromBottom,
@@ -3111,15 +3254,12 @@ class LauncherController private constructor(private val appContext: Application
                         workIconShapeSameAsPersonal = data.workIconShapeSameAsPersonal,
                         useThemedIcons = data.useThemedIcons,
                         fontStyle = data.fontStyle,
-                        enableBlurBehindOverlays = data.enableBlurBehindOverlays,
-                        surfaceConfig = data.surfaceConfig,
                         showLayoutSwitchQuickSetting = data.showLayoutSwitchQuickSetting,
                         workProfileMode = data.workProfileMode,
                         workProfileInHvAsFolder = data.workProfileInHvAsFolder,
-                        workFirstInHvMode = data.workFirstInHvMode,
+                        workPlacementOrder = data.workPlacementOrder,
                         workAutoGroupStatus = data.workAutoGroupStatus,
                         workPreGroupAssignments = data.workPreGroupAssignments,
-                        spacingConfig = data.spacingConfig,
                         drawerFolders = data.drawerFolders,
                         hvDrawerOrder = data.hvDrawerOrder,
                         categoryOrder = data.categoryOrder,
@@ -3260,7 +3400,7 @@ class LauncherController private constructor(private val appContext: Application
                     categories = DefaultCategories.initial,
                     installedApps = it.installedApps,
                     installedIconPacks = it.installedIconPacks,
-                    hiddenPackages = setOf(appContext.packageName),
+                    hiddenPackages = emptySet(),
                     currentVersionName = updater.currentVersionName(),
                     isDefaultLauncher = repository.isDefaultLauncher(),
                     defaultLauncherLabel = repository.getDefaultLauncherLabel()
@@ -3309,9 +3449,6 @@ class LauncherController private constructor(private val appContext: Application
         folderSortMode = s.folderSortMode,
         themeMode = s.themeMode,
         drawerBackgroundMode = s.drawerBackgroundMode,
-        drawerBackgroundSource = s.drawerBackgroundSource,
-        drawerBackgroundColor = s.drawerBackgroundColor,
-        drawerBackgroundImageUri = s.drawerBackgroundImageUri,
         iconPackMode = s.iconPackMode,
         iconPackTonePercent = s.iconPackTonePercent,
         iconPackUseMaterialYou = s.iconPackUseMaterialYou,
@@ -3321,19 +3458,22 @@ class LauncherController private constructor(private val appContext: Application
         drawerIconSizeDp = s.drawerIconSizeDp,
         dockIconSizeSameAsHome = s.dockIconSizeSameAsHome,
         drawerIconSizeSameAsHome = s.drawerIconSizeSameAsHome,
-        showDockLabels = s.showDockLabels,
+        dockLabelStyle = s.dockLabelStyle,
+        drawerLabelStyle = s.drawerLabelStyle,
         homeLabelStyle = s.homeLabelStyle,
         horizontalLabelStyle = s.horizontalLabelStyle,
         verticalLabelStyle = s.verticalLabelStyle,
         categoriesLabelStyle = s.categoriesLabelStyle,
         categoryAppsLabelStyle = s.categoryAppsLabelStyle,
         tabLabelStyle = s.tabLabelStyle,
-        minimalDrawerLabelStyle = s.minimalDrawerLabelStyle,
-        minimalDrawerTwoColumns = s.minimalDrawerTwoColumns,
         showDock = s.showDock,
         dockUseRecentAppsWhenEmpty = s.dockUseRecentAppsWhenEmpty,
         showRecentApps = s.showRecentApps,
+        recentAppsAlignBottom = s.recentAppsAlignBottom,
         recentAppPackages = s.recentAppPackages,
+        drawerSearchAlignBottom = s.drawerSearchAlignBottom,
+        drawerSearchShape = s.drawerSearchShape,
+        drawerSearchSizePercent = s.drawerSearchSizePercent,
         drawerTransitionStyle = s.drawerTransitionStyle,
         wallpaperId = s.wallpaperId,
         swipeUpAction = s.swipeUpAction,
@@ -3363,6 +3503,11 @@ class LauncherController private constructor(private val appContext: Application
         dockGridCols = s.dockGridCols,
         dockGridRows = s.dockGridRows,
         drawerStyle = s.drawerStyle,
+        drawerFoldersFirst = s.drawerFoldersFirst,
+        closedFolderGridScale = s.closedFolderGridScale,
+        openFolderOpacityPercent = s.openFolderOpacityPercent,
+        folderMinimalModeIds = s.folderMinimalModeIds,
+        folderMinimalTwoColumnIds = s.folderMinimalTwoColumnIds,
         useDrawerFolders = s.drawerStyle == AppDrawerStyle.FOLDERS,
         horizontalPageIndicatorStyle = s.horizontalPageIndicatorStyle,
         horizontalLoopPages = s.horizontalLoopPages,
@@ -3380,6 +3525,7 @@ class LauncherController private constructor(private val appContext: Application
         minimalShowClock = s.minimalShowClock,
         minimalShowDate = s.minimalShowDate,
         minimalShowWeather = s.minimalShowWeather,
+        minimalClockSizeSp = s.minimalClockSizeSp,
         minimalTwoColumns = s.minimalTwoColumns,
         minimalHorizontalAlign = s.minimalHorizontalAlign,
         minimalAlignFromBottom = s.minimalAlignFromBottom,
@@ -3398,15 +3544,12 @@ class LauncherController private constructor(private val appContext: Application
         workIconShapeSameAsPersonal = s.workIconShapeSameAsPersonal,
         useThemedIcons = s.useThemedIcons,
         fontStyle = s.fontStyle,
-        enableBlurBehindOverlays = s.enableBlurBehindOverlays,
-        surfaceConfig = s.surfaceConfig,
         showLayoutSwitchQuickSetting = s.showLayoutSwitchQuickSetting,
         workProfileMode = s.workProfileMode,
         workProfileInHvAsFolder = s.workProfileInHvAsFolder,
-        workFirstInHvMode = s.workFirstInHvMode,
+        workPlacementOrder = s.workPlacementOrder,
         workAutoGroupStatus = s.workAutoGroupStatus,
         workPreGroupAssignments = s.workPreGroupAssignments,
-        spacingConfig = s.spacingConfig,
         drawerFolders = s.drawerFolders,
         hvDrawerOrder = s.hvDrawerOrder,
         categoryOrder = s.categoryOrder,

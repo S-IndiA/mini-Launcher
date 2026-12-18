@@ -8,12 +8,25 @@ package com.minimal.launcher.data
 object LauncherInputValidator {
 
     const val MAX_CONTAINER_NAME_LENGTH = 32
+    const val DEFAULT_HOME_GRID_COLS = 4
+    const val DEFAULT_HOME_GRID_ROWS = 7
+    const val DEFAULT_DRAWER_GRID_COLS = 4
+    const val DEFAULT_DRAWER_GRID_ROWS = 7
+    const val DEFAULT_DOCK_GRID_COLS = 4
+    const val DEFAULT_DOCK_GRID_ROWS = 1
     const val MIN_ICON_SIZE_DP = 20
     const val MAX_ICON_SIZE_DP = 80
     const val MIN_GRID_LABEL_SP = 10
     const val MAX_GRID_LABEL_SP = 18
     const val MIN_MINIMAL_LABEL_SP = 12
     const val MAX_MINIMAL_LABEL_SP = 28
+    const val MIN_MINIMAL_CLOCK_SP = 28
+    const val MAX_MINIMAL_CLOCK_SP = 96
+    const val DEFAULT_CLOCK_SIZE_SP = 54
+    const val MIN_SEARCH_SIZE_PERCENT = 75
+    const val MAX_SEARCH_SIZE_PERCENT = 135
+    const val MIN_CLOSED_FOLDER_SCALE = 1
+    const val MAX_CLOSED_FOLDER_SCALE = 3
     const val MAX_MINIMAL_PINNED_APPS = 15
 
     private val bidiOrControlRegex = Regex("[\\p{Cc}\\p{Cf}]")
@@ -33,6 +46,14 @@ object LauncherInputValidator {
     fun clampGridLabelSizeSp(value: Int): Int = value.coerceIn(MIN_GRID_LABEL_SP, MAX_GRID_LABEL_SP)
 
     fun clampMinimalLabelSizeSp(value: Int): Int = value.coerceIn(MIN_MINIMAL_LABEL_SP, MAX_MINIMAL_LABEL_SP)
+
+    fun clampMinimalClockSizeSp(value: Int): Int = value.coerceIn(MIN_MINIMAL_CLOCK_SP, MAX_MINIMAL_CLOCK_SP)
+
+    fun clampDrawerSearchSizePercent(value: Int): Int =
+        value.coerceIn(MIN_SEARCH_SIZE_PERCENT, MAX_SEARCH_SIZE_PERCENT)
+
+    fun clampClosedFolderGridScale(value: Int): Int =
+        value.coerceIn(MIN_CLOSED_FOLDER_SCALE, MAX_CLOSED_FOLDER_SCALE)
 
     fun clampLabelStyle(style: SectionLabelStyle): SectionLabelStyle = style.copy(
         labelSizeSp = clampGridLabelSizeSp(style.labelSizeSp),
@@ -58,41 +79,6 @@ object LauncherInputValidator {
     fun sanitizeOpaqueColorArgb(value: Long, fallback: Long = 0xFFFFFFFFL): Long {
         if (value == 0L) return fallback
         return (value or 0xFF000000L) and 0xFFFFFFFFL
-    }
-
-    fun clampHomeSpacing(config: HomeSpacingConfig): HomeSpacingConfig = config.copy(
-        horizontalMarginDp = config.horizontalMarginDp.coerceIn(0, 48),
-        verticalMarginDp = config.verticalMarginDp.coerceIn(0, 48),
-        dockBottomMarginDp = config.dockBottomMarginDp.coerceIn(0, 48),
-        dockHorizontalPaddingDp = config.dockHorizontalPaddingDp.coerceIn(4, 36),
-        dockVerticalPaddingDp = config.dockVerticalPaddingDp.coerceIn(4, 24),
-        dockIconSpacingDp = config.dockIconSpacingDp.coerceIn(0, 20)
-    )
-
-    fun clampFolderSpacing(config: FolderSpacingConfig): FolderSpacingConfig = config.copy(
-        internalGridSpacingDp = config.internalGridSpacingDp.coerceIn(2, 24),
-        containerPaddingDp = config.containerPaddingDp.coerceIn(8, 36),
-        iconLabelGapDp = config.iconLabelGapDp.coerceIn(0, 16)
-    )
-
-    fun clampDrawerSpacing(config: DrawerSpacingConfig): DrawerSpacingConfig = config.copy(
-        horizontalMarginDp = config.horizontalMarginDp.coerceIn(0, 48),
-        verticalMarginDp = config.verticalMarginDp.coerceIn(0, 48),
-        topBarClearanceDp = config.topBarClearanceDp.coerceIn(0, 36)
-    )
-
-    fun clampSpacingConfig(config: LauncherSpacingConfig): LauncherSpacingConfig = LauncherSpacingConfig(
-        home = clampHomeSpacing(config.home),
-        folder = clampFolderSpacing(config.folder),
-        drawer = clampDrawerSpacing(config.drawer)
-    )
-
-    fun clampSurfaceConfig(config: ComponentSurfaceConfig): ComponentSurfaceConfig {
-        val clampedOpaque = clampOpaquePercent(config.opaqueFilterPercent)
-        return config.copy(
-            transparencyPercent = 100 - clampedOpaque,
-            opaqueFilterPercent = clampedOpaque
-        )
     }
 
     fun isSafePackageIdentifier(value: String?): Boolean {

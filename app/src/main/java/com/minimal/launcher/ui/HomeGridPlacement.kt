@@ -2,12 +2,13 @@ package com.minimal.launcher.ui
 
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
+import com.minimal.launcher.data.HomeFolderStyle
 import com.minimal.launcher.data.HomeWidgetItem
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 const val HOME_GRID_COLS = 4
-const val HOME_GRID_ROWS = 5
+const val HOME_GRID_ROWS = 7
 const val MIN_HOME_GRID_COLS = 2
 const val MAX_HOME_GRID_COLS = 8
 const val MIN_HOME_GRID_ROWS = 2
@@ -80,10 +81,12 @@ fun resolveHomePageGrid(
     pageWidgets: List<HomeWidgetItem> = emptyList(),
     allowOverlap: Boolean = false,
     cols: Int = HOME_GRID_COLS,
-    rows: Int = HOME_GRID_ROWS
+    rows: Int = HOME_GRID_ROWS,
+    closedFolderGridScale: Int = 1
 ): ResolvedHomePageGrid {
     val safeCols = cols.coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS)
     val safeRows = rows.coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS)
+    val folderScale = closedFolderGridScale.coerceIn(1, 3)
     val occupied = mutableSetOf<Pair<Int, Int>>()
     if (!allowOverlap) {
         pageWidgets.forEach { widget ->
@@ -98,10 +101,20 @@ fun resolveHomePageGrid(
         findBottomRightFirstFreeCell(occupied, cols = safeCols, rows = safeRows) ?: (0 to 0)
 
     pageFolders.forEach { folder ->
-        val c = fractionToGridCol(folder.xFraction, cols = safeCols)
-        val r = fractionToGridRow(folder.yFraction, rows = safeRows)
+        val spanC = maxOf(folderScale, if (folder.style == HomeFolderStyle.LARGE) 2 else 1).coerceIn(1, safeCols)
+        val spanR = maxOf(folderScale, if (folder.style == HomeFolderStyle.LARGE) 2 else 1).coerceIn(1, safeRows)
+        val c = fractionToGridCol(folder.xFraction, cols = safeCols).coerceIn(0, (safeCols - spanC).coerceAtLeast(0))
+        val r = fractionToGridRow(folder.yFraction, rows = safeRows).coerceIn(0, (safeRows - spanR).coerceAtLeast(0))
         val cell = if (allowOverlap || (c to r) !in occupied) (c to r) else firstFreeCell()
-        occupied += cell
+        for (dr in 0 until spanR) {
+            for (dc in 0 until spanC) {
+                val occC = cell.first + dc
+                val occR = cell.second + dr
+                if (occC in 0 until safeCols && occR in 0 until safeRows) {
+                    occupied += (occC to occR)
+                }
+            }
+        }
         folderCells[folder.id] = cell
     }
 

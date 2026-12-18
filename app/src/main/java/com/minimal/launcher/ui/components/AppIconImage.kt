@@ -155,11 +155,14 @@ fun AppIconImage(
 
     Box(modifier = modifier.size(size)) {
         if (fullEntry != null) {
-            if (!fullEntry.isAdaptive && effectiveShape != AppIconShape.SYSTEM_DEFAULT) {
+            val shouldWrapLegacy = !fullEntry.isAdaptive &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || effectiveShape != AppIconShape.SYSTEM_DEFAULT)
+            if (shouldWrapLegacy) {
+                val backingAlpha = if (effectiveShape == AppIconShape.SYSTEM_DEFAULT) 0.36f else 1f
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     shape = clipShape,
-                    color = SurfaceElevated
+                    color = SurfaceElevated.copy(alpha = backingAlpha)
                 ) {
                     Image(
                         bitmap = fullEntry.bitmap,
@@ -169,13 +172,19 @@ fun AppIconImage(
                             .padding(size * 0.12f)
                     )
                 }
-            } else {
+            } else if (fullEntry.isAdaptive) {
                 Image(
                     bitmap = fullEntry.bitmap,
                     contentDescription = contentDescription,
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(clipShape)
+                )
+            } else {
+                Image(
+                    bitmap = fullEntry.bitmap,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         } else {

@@ -14,7 +14,9 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.minimal.launcher.caffeine.CaffeineController
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -68,17 +70,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.ChangelogCatalog
-import com.minimal.launcher.data.DrawerBackgroundFilter
 import com.minimal.launcher.data.DrawerTransitionStyle
 import com.minimal.launcher.data.GestureAction
 import com.minimal.launcher.data.HomeMode
 import com.minimal.launcher.data.InstalledApp
 import com.minimal.launcher.data.LauncherInputValidator
-import com.minimal.launcher.data.SpacingEditorTarget
+import com.minimal.launcher.data.LiveGridEditorTarget
 import com.minimal.launcher.media.NowPlayingController
 import com.minimal.launcher.media.NowPlayingListenerService
 import com.minimal.launcher.ui.AppDrawerScreen
@@ -89,8 +92,8 @@ import com.minimal.launcher.ui.SetupScreen
 import com.minimal.launcher.ui.components.AppIconImage
 import com.minimal.launcher.ui.components.IconPackStyle
 import com.minimal.launcher.ui.components.LauncherWallpaper
+import com.minimal.launcher.ui.components.LiveGridOverlayEditor
 import com.minimal.launcher.ui.components.LocalIconPackStyle
-import com.minimal.launcher.ui.components.SpacingOverlayEditor
 import com.minimal.launcher.ui.components.StationaryDrawerBackdropOverlay
 import com.minimal.launcher.ui.components.WallpaperBackground
 import com.minimal.launcher.ui.components.WallpaperStorage
@@ -98,7 +101,6 @@ import com.minimal.launcher.ui.components.WidgetPickerDialog
 import com.minimal.launcher.ui.theme.AccentWhite
 import com.minimal.launcher.ui.theme.MinimalLauncherTheme
 import com.minimal.launcher.ui.theme.PureBlack
-import com.minimal.launcher.ui.theme.resolveComponentBorder
 import com.minimal.launcher.ui.theme.resolveComponentContainerColor
 import com.minimal.launcher.ui.theme.resolveIsDarkTheme
 import kotlinx.coroutines.launch
@@ -189,6 +191,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -215,11 +218,13 @@ class MainActivity : ComponentActivity() {
             val nowPlayingState by nowPlayingController.state.collectAsState()
             val pendingWidgetPicker by viewModel.pendingWidgetPickerSignal.collectAsState()
             val pendingFactoryReset by viewModel.pendingFactoryResetSignal.collectAsState()
-            val pendingSpacingEditor by viewModel.pendingSpacingEditorSignal.collectAsState()
+            val pendingLiveGridEditor by viewModel.pendingLiveGridEditorSignal.collectAsState()
             var currentRoute by remember { mutableStateOf(LauncherRoute.HOME) }
             val drawerAnimatable = remember { Animatable(0f) }
             val drawerScope = rememberCoroutineScope()
-            var activeSpacingEditor by remember { mutableStateOf<SpacingEditorTarget?>(null) }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            val focusManager = LocalFocusManager.current
+            var activeLiveGridEditor by remember { mutableStateOf<LiveGridEditorTarget?>(null) }
             var activeHomePageIndex by remember { mutableIntStateOf(0) }
             var widgetPickerTargetPage by remember { mutableStateOf<Int?>(null) }
             var handoffDrag by remember { mutableStateOf<DrawerToHomeDrag?>(null) }
@@ -248,7 +253,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val dismissKeyboard = {
+                keyboardController?.hide()
+                focusManager.clearFocus(force = true)
+                hideSoftKeyboard()
+            }
+
             val closeDrawerAnimated: () -> Unit = {
+                dismissKeyboard()
                 viewModel.updateSearchQuery("")
                 currentRoute = LauncherRoute.HOME
                 drawerScope.launch {
@@ -287,29 +299,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val targetWindowBlurPx = if (
-                    uiState.setupCompleted &&
-                    uiState.drawerBackgroundFilter == DrawerBackgroundFilter.FROSTED_GLASS &&
-                    uiState.wallpaperId == LauncherWallpaper.SYSTEM.id &&
-                    drawerProgress > 0.25f
-                ) {
-                    ((uiState.drawerFilterIntensityPercent.coerceIn(0, 100) / 100f) * 36f)
-                        .roundToInt()
-                        .coerceIn(0, 48)
-                } else {
-                    0
-                }
-                LaunchedEffect(targetWindowBlurPx) {
-                    runCatching {
-                        window.setBackgroundBlurRadius(targetWindowBlurPx)
-                    }
-                }
-            }
-
             MinimalLauncherTheme(
                 themeMode = uiState.themeMode,
-                surfaceConfig = uiState.surfaceConfig,
                 fontStyle = uiState.fontStyle
             ) {
 
@@ -337,29 +328,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(pendingSpacingEditor) {
-                    if (pendingSpacingEditor != null) {
-                        val target = viewModel.consumeOpenLiveSpacingEditor()
+                LaunchedEffect(pendingLiveGridEditor) {
+                    if (pendingLiveGridEditor != null) {
+                        val target = viewModel.consumeOpenLiveGridEditor()
                         if (target != null) {
                             viewModel.updateSearchQuery("")
                             when (target) {
-                                SpacingEditorTarget.HOME, SpacingEditorTarget.DOCK -> {
+                                LiveGridEditorTarget.HOME, LiveGridEditorTarget.DOCK -> {
                                     currentRoute = LauncherRoute.HOME
                                     drawerAnimatable.snapTo(0f)
                                 }
-                                SpacingEditorTarget.MINIMAL_HOME, SpacingEditorTarget.MINIMAL_CLOCK -> {
+                                LiveGridEditorTarget.MINIMAL_HOME, LiveGridEditorTarget.MINIMAL_CLOCK -> {
                                     if (uiState.homeMode != HomeMode.MINIMAL_TEXT) {
                                         viewModel.setHomeMode(HomeMode.MINIMAL_TEXT)
                                     }
                                     currentRoute = LauncherRoute.HOME
                                     drawerAnimatable.snapTo(0f)
                                 }
-                                SpacingEditorTarget.APP_DRAWER -> {
+                                LiveGridEditorTarget.APP_DRAWER -> {
                                     currentRoute = LauncherRoute.DRAWER
                                     drawerAnimatable.snapTo(1f)
                                 }
                             }
-                            activeSpacingEditor = target
+                            activeLiveGridEditor = target
                         }
                     }
                 }
@@ -430,9 +421,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     else -> {
-                        BackHandler(enabled = activeSpacingEditor != null || currentRoute != LauncherRoute.HOME || drawerProgress > 0.05f) {
-                            if (activeSpacingEditor != null) {
-                                activeSpacingEditor = null
+                        BackHandler(enabled = activeLiveGridEditor != null || currentRoute != LauncherRoute.HOME || drawerProgress > 0.05f) {
+                            if (activeLiveGridEditor != null) {
+                                activeLiveGridEditor = null
+                                dismissKeyboard()
                             } else {
                                 closeDrawerAnimated()
                             }
@@ -506,9 +498,6 @@ class MainActivity : ComponentActivity() {
                                 rawWallpaper = true
                             )
                             StationaryDrawerBackdropOverlay(
-                                source = uiState.drawerBackgroundSource,
-                                solidColorArgb = uiState.drawerBackgroundColor,
-                                drawerImageRevision = uiState.drawerBackgroundImageRevision,
                                 fallbackWallpaper = fixedWallpaper,
                                 fallbackWallpaperRevision = uiState.wallpaperRevision,
                                 filter = uiState.drawerBackgroundFilter,
@@ -593,6 +582,12 @@ class MainActivity : ComponentActivity() {
                                         onInsertAppsToDock = viewModel::insertAppsToDock,
                                         onRemoveDockApp = viewModel::removeDockApp,
                                         onMoveDockApp = viewModel::moveDockApp,
+                                        onMoveDockAppToHome = viewModel::moveDockAppToHome,
+                                        onMoveHomeAppToDock = viewModel::moveHomeAppToDock,
+                                        onReorderPage = viewModel::reorderHomePage,
+                                        onToggleFolderMinimalMode = viewModel::toggleFolderMinimalMode,
+                                        onSetFolderMinimalTwoColumns = viewModel::setFolderMinimalTwoColumns,
+                                        onSetOpenFolderOpacityPercent = viewModel::setOpenFolderOpacityPercent,
                                         onToggleShowDock = viewModel::setShowDock,
                                         onCycleDrawerStyle = {
                                             val entries = AppDrawerStyle.entries
@@ -774,6 +769,12 @@ class MainActivity : ComponentActivity() {
                                         onReorderHvItem = viewModel::reorderHvDrawerItem,
                                         onReorderCategory = viewModel::reorderCategory,
                                         onReorderTabCategory = viewModel::reorderTabCategory,
+                                        onSetCategoryCustomOrder = viewModel::setCategoryCustomOrder,
+                                        onSetTabCategoryCustomOrder = viewModel::setTabCategoryCustomOrder,
+                                        onSetHvDrawerCustomOrder = viewModel::setHvDrawerCustomOrder,
+                                        onToggleFolderMinimalMode = viewModel::toggleFolderMinimalMode,
+                                        onSetFolderMinimalTwoColumns = viewModel::setFolderMinimalTwoColumns,
+                                        onSetOpenFolderOpacityPercent = viewModel::setOpenFolderOpacityPercent,
                                         onConfirmWorkAutoGroup = viewModel::confirmWorkAutoGroup,
                                         onRevertWorkAutoGroup = viewModel::revertWorkAutoGroup,
                                         onRecentAppsBoundsChanged = { bounds ->
@@ -813,7 +814,7 @@ class MainActivity : ComponentActivity() {
                                 Surface(
                                     shape = RoundedCornerShape(22.dp),
                                     color = resolveComponentContainerColor(),
-                                    border = resolveComponentBorder(),
+                                    border = null,
                                     modifier = Modifier
                                         .offset { IntOffset(relX, relY) }
                                         .width(morphWidthDp)
@@ -841,39 +842,37 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        activeSpacingEditor?.let { editorTarget ->
-                            SpacingOverlayEditor(
+                        activeLiveGridEditor?.let { editorTarget ->
+                            LiveGridOverlayEditor(
                                 target = editorTarget,
-                                spacingConfig = uiState.spacingConfig,
                                 drawerStyle = uiState.drawerStyle,
                                 homeGridCols = uiState.homeGridCols,
                                 homeGridRows = uiState.homeGridRows,
                                 drawerGridCols = uiState.drawerGridCols,
                                 drawerGridRows = uiState.drawerGridRows,
-                                minimalDrawerColumns = uiState.effectiveMinimalDrawerColumnCount,
+                                dockGridCols = uiState.dockGridCols,
+                                dockGridRows = uiState.dockGridRows,
                                 minimalColumns = uiState.effectiveMinimalColumnCount,
+                                minimalClockSizeSp = uiState.minimalClockSizeSp,
                                 minimalHorizontalAlignFraction = uiState.minimalHorizontalAlignFraction,
                                 minimalVerticalAlignFraction = uiState.minimalVerticalAlignFraction,
                                 minimalClockHorizontalAlignFraction = uiState.minimalClockHorizontalAlignFraction,
                                 minimalClockVerticalAlignFraction = uiState.minimalClockVerticalAlignFraction,
                                 onSetHomeGridDimensions = viewModel::setHomeGridDimensions,
                                 onSetDrawerGridDimensions = viewModel::setDrawerGridDimensions,
-                                onSetMinimalDrawerColumns = viewModel::setMinimalDrawerColumns,
+                                onSetDockGridDimensions = viewModel::setDockGridDimensions,
                                 onSetMinimalColumns = viewModel::setMinimalColumns,
+                                onSetMinimalClockSizeSp = viewModel::setMinimalClockSizeSp,
                                 onSetMinimalHorizontalAlignFraction = viewModel::setMinimalHorizontalAlignFraction,
                                 onSetMinimalVerticalAlignFraction = viewModel::setMinimalVerticalAlignFraction,
                                 onSetMinimalClockHorizontalAlignFraction = viewModel::setMinimalClockHorizontalAlignFraction,
                                 onSetMinimalClockVerticalAlignFraction = viewModel::setMinimalClockVerticalAlignFraction,
                                 onResetMinimalAppsAlignment = viewModel::resetMinimalAppsAlignment,
                                 onResetMinimalClockAlignment = viewModel::resetMinimalClockAlignment,
-                                onResetMinimalAlignment = viewModel::resetMinimalLayoutAlignment,
-                                onUpdateHomeSpacing = viewModel::updateHomeSpacing,
-                                onResetHomeSpacing = viewModel::resetHomeSpacing,
-                                onUpdateFolderSpacing = viewModel::updateFolderSpacing,
-                                onResetFolderSpacing = viewModel::resetFolderSpacing,
-                                onUpdateDrawerSpacing = viewModel::updateDrawerSpacing,
-                                onResetDrawerSpacing = viewModel::resetDrawerSpacing,
-                                onClose = { activeSpacingEditor = null }
+                                onClose = {
+                                    activeLiveGridEditor = null
+                                    dismissKeyboard()
+                                }
                             )
                         }
 
@@ -1125,6 +1124,14 @@ class MainActivity : ComponentActivity() {
         try {
             unregisterReceiver(packageReceiver)
         } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private fun hideSoftKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        val token = currentFocus?.windowToken ?: window.decorView.windowToken
+        if (token != null) {
+            imm.hideSoftInputFromWindow(token, 0)
         }
     }
 

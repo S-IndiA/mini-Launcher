@@ -3,11 +3,10 @@ package com.minimal.launcher
 import com.minimal.launcher.data.AppCategory
 import com.minimal.launcher.data.AppDrawerStyle
 import com.minimal.launcher.data.AppIconShape
-import com.minimal.launcher.data.ComponentSurfaceConfig
 import com.minimal.launcher.data.DefaultCategories
 import com.minimal.launcher.data.DrawerBackgroundFilter
-import com.minimal.launcher.data.DrawerBackgroundSource
 import com.minimal.launcher.data.DrawerFolderItem
+import com.minimal.launcher.data.DrawerSearchShape
 import com.minimal.launcher.data.FolderSortMode
 import com.minimal.launcher.data.HomeAppPosition
 import com.minimal.launcher.data.HomeFolderItem
@@ -21,6 +20,7 @@ import com.minimal.launcher.data.MinimalTextColorMode
 import com.minimal.launcher.data.PageIndicatorStyle
 import com.minimal.launcher.data.SectionLabelStyle
 import com.minimal.launcher.data.TabRailAlignment
+import com.minimal.launcher.data.WorkPlacementOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,7 +48,6 @@ class LauncherStorageSchemaTest {
             dockIconSizeDp = 200,
             homeIconSizeDp = 5,
             drawerIconSizeDp = 60,
-            surfaceConfig = ComponentSurfaceConfig(transparencyPercent = 80, opaqueFilterPercent = 100),
             homeFolders = listOf(
                 HomeFolderItem("empty_home", "Empty", 0, emptyList()),
                 HomeFolderItem("ok_home", "  Quick \t", -2, listOf("com.a", "com.a", "bad pkg"), xFraction = Float.NaN, yFraction = 3f)
@@ -79,8 +78,6 @@ class LauncherStorageSchemaTest {
         assertEquals(80, clean.dockIconSizeDp)
         assertEquals(20, clean.homeIconSizeDp)
         assertEquals(60, clean.drawerIconSizeDp)
-        assertEquals(100, clean.surfaceConfig.opaqueFilterPercent)
-        assertEquals(0, clean.surfaceConfig.transparencyPercent)
 
         assertEquals(1, clean.homeFolders.size)
         assertEquals("Quick", clean.homeFolders[0].name)
@@ -128,7 +125,7 @@ class LauncherStorageSchemaTest {
             homeMode = HomeMode.MINIMAL_TEXT,
             minimalPinnedPackages = (1..35).map { "com.min.app$it" } + "com.min.app1" + "bad pkg",
             minimalCustomTextColor = 0x104488CCL,
-            drawerBackgroundFilter = DrawerBackgroundFilter.FROSTED_GLASS,
+            drawerBackgroundFilter = DrawerBackgroundFilter.VIGNETTE,
             drawerFilterIntensityPercent = 180,
             drawerFilterCustomColor = 0x10223344L,
             iconShape = AppIconShape.SQUIRCLE,
@@ -142,7 +139,7 @@ class LauncherStorageSchemaTest {
         assertEquals(LauncherInputValidator.MAX_MINIMAL_PINNED_APPS, clean.minimalPinnedPackages.size)
         assertEquals("com.min.app1", clean.minimalPinnedPackages.first())
         assertEquals(0xFF4488CCL, clean.minimalCustomTextColor)
-        assertEquals(DrawerBackgroundFilter.FROSTED_GLASS, clean.drawerBackgroundFilter)
+        assertEquals(DrawerBackgroundFilter.VIGNETTE, clean.drawerBackgroundFilter)
         assertEquals(100, clean.drawerFilterIntensityPercent)
         assertEquals(0xFF223344L, clean.drawerFilterCustomColor)
         assertEquals(AppIconShape.SQUIRCLE, clean.iconShape)
@@ -151,7 +148,7 @@ class LauncherStorageSchemaTest {
     }
 
     @Test
-    fun `sanitizeState clamps v4 label styles drawer background source and widget stacks safely`() {
+    fun `sanitizeState clamps v50 label styles folder scale opacity search size clock and widget stacks safely`() {
         val raw = LauncherStateData(
             setupCompleted = true,
             categories = DefaultCategories.initial,
@@ -168,12 +165,18 @@ class LauncherStorageSchemaTest {
             minimalVerticalAlignFraction = -1.0f,
             minimalClockHorizontalAlignFraction = 0.5f,
             minimalClockVerticalAlignFraction = 1.8f,
-            minimalDrawerTwoColumns = true,
-            minimalDrawerLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 36),
+            minimalClockSizeSp = 220,
             minimalUseRecentAppsWhenEmpty = true,
             dockUseRecentAppsWhenEmpty = true,
-            drawerBackgroundSource = DrawerBackgroundSource.SOLID_COLOR,
-            drawerBackgroundColor = 0x00112233L,
+            drawerSearchShape = DrawerSearchShape.SEARCH_ICON,
+            drawerSearchAlignBottom = true,
+            drawerSearchSizePercent = 250,
+            drawerFoldersFirst = true,
+            closedFolderGridScale = 8,
+            openFolderOpacityPercent = 140,
+            folderMinimalModeIds = setOf("utilities", " "),
+            folderMinimalTwoColumnIds = setOf("utilities", ""),
+            workPlacementOrder = WorkPlacementOrder.LAST,
             minimalLabelSizeSp = 200,
             minimalTwoColumns = true,
             horizontalPageIndicatorStyle = PageIndicatorStyle.LINE,
@@ -216,13 +219,18 @@ class LauncherStorageSchemaTest {
         assertEquals(0f, clean.minimalVerticalAlignFraction, 0.0001f)
         assertEquals(0.5f, clean.minimalClockHorizontalAlignFraction, 0.0001f)
         assertEquals(1f, clean.minimalClockVerticalAlignFraction, 0.0001f)
-        assertTrue(clean.minimalDrawerTwoColumns)
-        assertTrue(clean.minimalDrawerLabelStyle.showLabels)
-        assertEquals(28, clean.minimalDrawerLabelStyle.labelSizeSp)
+        assertEquals(LauncherInputValidator.MAX_MINIMAL_CLOCK_SP, clean.minimalClockSizeSp)
         assertTrue(clean.minimalUseRecentAppsWhenEmpty)
         assertTrue(clean.dockUseRecentAppsWhenEmpty)
-        assertEquals(DrawerBackgroundSource.SOLID_COLOR, clean.drawerBackgroundSource)
-        assertEquals(0xFF112233L, clean.drawerBackgroundColor)
+        assertEquals(DrawerSearchShape.SEARCH_ICON, clean.drawerSearchShape)
+        assertTrue(clean.drawerSearchAlignBottom)
+        assertEquals(LauncherInputValidator.MAX_SEARCH_SIZE_PERCENT, clean.drawerSearchSizePercent)
+        assertTrue(clean.drawerFoldersFirst)
+        assertEquals(LauncherInputValidator.MAX_CLOSED_FOLDER_SCALE, clean.closedFolderGridScale)
+        assertEquals(100, clean.openFolderOpacityPercent)
+        assertEquals(setOf("utilities"), clean.folderMinimalModeIds)
+        assertEquals(setOf("utilities"), clean.folderMinimalTwoColumnIds)
+        assertEquals(WorkPlacementOrder.LAST, clean.workPlacementOrder)
         assertEquals(28, clean.minimalLabelSizeSp)
         assertTrue(clean.minimalTwoColumns)
         assertEquals(PageIndicatorStyle.LINE, clean.horizontalPageIndicatorStyle)
@@ -232,5 +240,18 @@ class LauncherStorageSchemaTest {
         assertEquals("stack_1", clean.homeWidgets.single().stackGroupId)
         assertTrue(clean.categoriesAlignBottom)
         assertTrue(clean.tabsAlignBottom)
+    }
+
+    @Test
+    fun `legacy enum migrations map removed drawer style and frosted glass filter safely`() {
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("minimal"))
+        assertEquals(AppDrawerStyle.HORIZONTAL_GRID, AppDrawerStyle.fromId("pages"))
+        assertEquals(AppDrawerStyle.VERTICAL_GRID, AppDrawerStyle.fromId("scroll"))
+        assertEquals(AppDrawerStyle.FOLDERS, AppDrawerStyle.fromId("categories"))
+        assertEquals(AppDrawerStyle.TAB, AppDrawerStyle.fromId("tabs"))
+        assertEquals(DrawerBackgroundFilter.NONE, DrawerBackgroundFilter.fromId("frosted_glass"))
+        assertEquals(WorkPlacementOrder.FIRST, WorkPlacementOrder.fromId("first"))
+        assertEquals(WorkPlacementOrder.LAST, WorkPlacementOrder.fromId("last"))
+        assertEquals(WorkPlacementOrder.ALPHABETICAL, WorkPlacementOrder.fromId("unknown"))
     }
 }

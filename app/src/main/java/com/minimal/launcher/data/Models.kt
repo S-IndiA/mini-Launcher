@@ -100,18 +100,25 @@ enum class TabRailAlignment(val id: String, val title: String) {
     }
 }
 
-enum class DrawerBackgroundSource(
-    val id: String,
-    val title: String,
-    val subtitle: String
-) {
-    SYSTEM_WALLPAPER("system", "System Wallpaper", "Use live/device wallpaper behind the App Drawer"),
-    SOLID_COLOR("solid", "Solid Color", "Pick a custom solid background color"),
-    CUSTOM_IMAGE("image", "Custom Image", "Pick a custom photo behind the App Drawer");
+enum class DrawerSearchShape(val id: String, val title: String) {
+    MINIMAL("minimal", "Minimal"),
+    PILL("pill", "Pill"),
+    SEARCH_ICON("search_icon", "Search Icon");
 
     companion object {
-        fun fromId(id: String?): DrawerBackgroundSource =
-            entries.firstOrNull { it.id == id } ?: SYSTEM_WALLPAPER
+        fun fromId(id: String?): DrawerSearchShape =
+            entries.firstOrNull { it.id == id } ?: PILL
+    }
+}
+
+enum class WorkPlacementOrder(val id: String, val title: String) {
+    FIRST("first", "First"),
+    ALPHABETICAL("alphabetical", "Alphabetical"),
+    LAST("last", "Last");
+
+    companion object {
+        fun fromId(id: String?): WorkPlacementOrder =
+            entries.firstOrNull { it.id == id } ?: ALPHABETICAL
     }
 }
 
@@ -129,7 +136,6 @@ enum class DrawerBackgroundFilter(
 ) {
     NONE("none", "None", false),
     MONOCHROME("monochrome", "Monochrome", false),
-    FROSTED_GLASS("frosted_glass", "Frosted Glass", true),
     GRADIENT("gradient", "Gradient", true),
     VIGNETTE("vignette", "Vignette", true);
 
@@ -226,18 +232,20 @@ enum class AppDrawerStyle(
     val title: String,
     val subtitle: String
 ) {
-    HORIZONTAL_GRID("horizontal_grid", "Horizontal", "Paged alphabetical app grid"),
-    VERTICAL_GRID("vertical_grid", "Vertical", "Continuous alphabetical app grid"),
-    FOLDERS("folders", "Categories", "Smart and custom category folders"),
-    TAB("tab", "Tab Mode", "Vertical scroll-wheel category rail"),
-    MINIMAL("minimal", "Minimal Drawer", "Alphabetical A–Z text-only app list");
+    HORIZONTAL_GRID("horizontal_grid", "Pages", "Paged alphabetical app grid"),
+    VERTICAL_GRID("vertical_grid", "Scroll", "Continuous alphabetical app grid"),
+    FOLDERS("folders", "Folders", "Smart and custom category folders"),
+    TAB("tab", "Tabs", "Vertical scroll-wheel category rail");
 
     val usesCategories: Boolean
         get() = this == FOLDERS || this == TAB
 
     companion object {
         fun fromId(id: String?): AppDrawerStyle = when (id?.lowercase()) {
-            "minimal", "minimal_text", "minimal_mode" -> MINIMAL
+            "pages" -> HORIZONTAL_GRID
+            "scroll" -> VERTICAL_GRID
+            "folders", "categories" -> FOLDERS
+            "tabs" -> TAB
             else -> entries.firstOrNull { it.id == id } ?: VERTICAL_GRID
         }
     }
@@ -301,65 +309,6 @@ enum class WorkProfileDisplayMode(val id: String, val title: String, val subtitl
     }
 }
 
-enum class ComponentSurfaceColor(val id: String, val title: String, val darkArgb: Long, val lightArgb: Long) {
-    CLASSIC("classic", "Classic", 0xFF0E0E0F, 0xFFFFFFFF),
-    SLATE("slate", "Slate", 0xFF181C24, 0xFFEAEEF5),
-    CARBON("carbon", "Carbon", 0xFF141416, 0xFFF0F0F3),
-    DEEP_BLUE("deep_blue", "Deep Tint", 0xFF0D1726, 0xFFE6EEFA),
-    PURE_MONO("pure_mono", "High Contrast", 0xFF050507, 0xFFFAFAFC);
-
-    companion object {
-        fun fromId(id: String?): ComponentSurfaceColor =
-            entries.firstOrNull { it.id == id } ?: CLASSIC
-    }
-}
-
-enum class ComponentBorderStyle(val id: String, val title: String, val widthDp: Float) {
-    HAIRLINE("hairline", "Hairline", 1f),
-    ACCENT("accent", "Accent", 1.5f),
-    NONE("none", "None", 0f);
-
-    companion object {
-        fun fromId(id: String?): ComponentBorderStyle =
-            entries.firstOrNull { it.id == id } ?: HAIRLINE
-    }
-}
-
-data class ComponentSurfaceConfig(
-    val colorPreset: ComponentSurfaceColor = ComponentSurfaceColor.CLASSIC,
-    val transparencyPercent: Int = 18,
-    val opaqueFilterPercent: Int = 82,
-    val blurEnabled: Boolean = true,
-    val borderStyle: ComponentBorderStyle = ComponentBorderStyle.HAIRLINE
-)
-
-data class HomeSpacingConfig(
-    val horizontalMarginDp: Int = 16,
-    val verticalMarginDp: Int = 12,
-    val dockBottomMarginDp: Int = 6,
-    val dockHorizontalPaddingDp: Int = 18,
-    val dockVerticalPaddingDp: Int = 10,
-    val dockIconSpacingDp: Int = 6
-)
-
-data class FolderSpacingConfig(
-    val internalGridSpacingDp: Int = 8,
-    val containerPaddingDp: Int = 16,
-    val iconLabelGapDp: Int = 6
-)
-
-data class DrawerSpacingConfig(
-    val horizontalMarginDp: Int = 16,
-    val verticalMarginDp: Int = 12,
-    val topBarClearanceDp: Int = 8
-)
-
-data class LauncherSpacingConfig(
-    val home: HomeSpacingConfig = HomeSpacingConfig(),
-    val folder: FolderSpacingConfig = FolderSpacingConfig(),
-    val drawer: DrawerSpacingConfig = DrawerSpacingConfig()
-)
-
 data class DrawerFolderItem(
     val id: String,
     val name: String,
@@ -414,9 +363,6 @@ data class LauncherStateData(
     val folderSortMode: FolderSortMode = FolderSortMode.ALPHABETICAL,
     val themeMode: LauncherThemeMode = LauncherThemeMode.DARK,
     val drawerBackgroundMode: DrawerBackgroundMode = DrawerBackgroundMode.DARK,
-    val drawerBackgroundSource: DrawerBackgroundSource = DrawerBackgroundSource.SYSTEM_WALLPAPER,
-    val drawerBackgroundColor: Long = 0xFF0E0E10L,
-    val drawerBackgroundImageUri: String? = null,
     val iconPackMode: IconPackMode = IconPackMode.DEFAULT,
     val iconPackTonePercent: Int = 8,
     val iconPackUseMaterialYou: Boolean = false,
@@ -426,19 +372,22 @@ data class LauncherStateData(
     val drawerIconSizeDp: Int = 60,
     val dockIconSizeSameAsHome: Boolean = false,
     val drawerIconSizeSameAsHome: Boolean = false,
-    val showDockLabels: Boolean = false,
+    val dockLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = false, labelSizeSp = 12),
+    val drawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val homeLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val horizontalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val verticalLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoriesLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val categoryAppsLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
     val tabLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 12),
-    val minimalDrawerLabelStyle: SectionLabelStyle = SectionLabelStyle(showLabels = true, labelSizeSp = 18),
-    val minimalDrawerTwoColumns: Boolean = false,
     val showDock: Boolean = true,
     val dockUseRecentAppsWhenEmpty: Boolean = false,
     val showRecentApps: Boolean = true,
+    val recentAppsAlignBottom: Boolean = false,
     val recentAppPackages: List<String> = emptyList(),
+    val drawerSearchAlignBottom: Boolean = false,
+    val drawerSearchShape: DrawerSearchShape = DrawerSearchShape.PILL,
+    val drawerSearchSizePercent: Int = 100,
     val drawerTransitionStyle: DrawerTransitionStyle = DrawerTransitionStyle.MORPH_SLIDE,
     val wallpaperId: String = "system",
     val swipeUpAction: GestureAction = GestureAction.OPEN_DRAWER,
@@ -462,12 +411,17 @@ data class LauncherStateData(
     val homeAppPositions: Map<String, HomeAppPosition> = emptyMap(),
     val homeFolders: List<HomeFolderItem> = emptyList(),
     val homeGridCols: Int = 4,
-    val homeGridRows: Int = 5,
+    val homeGridRows: Int = 7,
     val drawerGridCols: Int = 4,
-    val drawerGridRows: Int = 6,
-    val dockGridCols: Int = 5,
+    val drawerGridRows: Int = 7,
+    val dockGridCols: Int = 4,
     val dockGridRows: Int = 1,
     val drawerStyle: AppDrawerStyle = AppDrawerStyle.VERTICAL_GRID,
+    val drawerFoldersFirst: Boolean = false,
+    val closedFolderGridScale: Int = 1,
+    val openFolderOpacityPercent: Int = 78,
+    val folderMinimalModeIds: Set<String> = emptySet(),
+    val folderMinimalTwoColumnIds: Set<String> = emptySet(),
     val useDrawerFolders: Boolean = false,
     val horizontalPageIndicatorStyle: PageIndicatorStyle = PageIndicatorStyle.DOTS,
     val horizontalLoopPages: Boolean = false,
@@ -485,6 +439,7 @@ data class LauncherStateData(
     val minimalShowClock: Boolean = true,
     val minimalShowDate: Boolean = true,
     val minimalShowWeather: Boolean = true,
+    val minimalClockSizeSp: Int = 54,
     val minimalTwoColumns: Boolean = false,
     val minimalHorizontalAlign: MinimalHorizontalAlign = MinimalHorizontalAlign.LEFT,
     val minimalAlignFromBottom: Boolean = false,
@@ -503,15 +458,12 @@ data class LauncherStateData(
     val workIconShapeSameAsPersonal: Boolean = false,
     val useThemedIcons: Boolean = false,
     val fontStyle: LauncherFontStyle = LauncherFontStyle.SYSTEM,
-    val enableBlurBehindOverlays: Boolean = true,
-    val surfaceConfig: ComponentSurfaceConfig = ComponentSurfaceConfig(),
     val showLayoutSwitchQuickSetting: Boolean = true,
     val workProfileMode: WorkProfileDisplayMode = WorkProfileDisplayMode.TAB,
     val workProfileInHvAsFolder: Boolean = false,
-    val workFirstInHvMode: Boolean = false,
+    val workPlacementOrder: WorkPlacementOrder = WorkPlacementOrder.ALPHABETICAL,
     val workAutoGroupStatus: String = "none",
     val workPreGroupAssignments: Map<String, String> = emptyMap(),
-    val spacingConfig: LauncherSpacingConfig = LauncherSpacingConfig(),
     val drawerFolders: List<DrawerFolderItem> = emptyList(),
     val hvDrawerOrder: List<String> = emptyList(),
     val categoryOrder: List<String> = emptyList(),
@@ -519,16 +471,18 @@ data class LauncherStateData(
     val categoryAppOrders: Map<String, List<String>> = emptyMap(),
     val lastSeenChangelogVersionCode: Int = 0
 ) {
+    val showDockLabels: Boolean
+        get() = dockLabelStyle.showLabels
+
     fun labelStyleForDrawer(style: AppDrawerStyle): SectionLabelStyle = when (style) {
         AppDrawerStyle.HORIZONTAL_GRID -> horizontalLabelStyle
         AppDrawerStyle.VERTICAL_GRID -> verticalLabelStyle
         AppDrawerStyle.FOLDERS -> categoriesLabelStyle
         AppDrawerStyle.TAB -> tabLabelStyle
-        AppDrawerStyle.MINIMAL -> minimalDrawerLabelStyle
     }
 }
 
-enum class SpacingEditorTarget {
+enum class LiveGridEditorTarget {
     HOME,
     DOCK,
     APP_DRAWER,

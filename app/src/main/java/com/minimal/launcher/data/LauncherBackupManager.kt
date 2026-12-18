@@ -2,6 +2,10 @@ package com.minimal.launcher.data
 
 import android.content.Context
 import android.net.Uri
+import com.minimal.launcher.ui.MAX_HOME_GRID_COLS
+import com.minimal.launcher.ui.MAX_HOME_GRID_ROWS
+import com.minimal.launcher.ui.MIN_HOME_GRID_COLS
+import com.minimal.launcher.ui.MIN_HOME_GRID_ROWS
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -36,13 +40,8 @@ object LauncherBackupManager {
             put("setupCompleted", s.setupCompleted)
             put("themeMode", s.themeMode.id)
             put("drawerBackgroundMode", s.drawerBackgroundMode.id)
-            put("drawerBackgroundSource", s.drawerBackgroundSource.id)
-            put("drawerBackgroundColor", s.drawerBackgroundColor)
-            put("drawerBackgroundImageUri", s.drawerBackgroundImageUri ?: "")
             put("drawerTransparencyPercent", s.drawerTransparencyPercent)
             put("folderTransparencyPercent", s.drawerTransparencyPercent)
-            put("enableBlurBehindOverlays", s.enableBlurBehindOverlays)
-            put("surfaceConfig", LauncherStorage.serializeSurfaceConfigObj(s.surfaceConfig))
             put("showLayoutSwitchQuickSetting", s.showLayoutSwitchQuickSetting)
             put("homeMode", s.homeMode.id)
             put("mainHomePageIndex", s.mainHomePageIndex)
@@ -51,6 +50,7 @@ object LauncherBackupManager {
             put("minimalShowClock", s.minimalShowClock)
             put("minimalShowDate", s.minimalShowDate)
             put("minimalShowWeather", s.minimalShowWeather)
+            put("minimalClockSizeSp", s.minimalClockSizeSp)
             put("minimalTwoColumns", s.minimalTwoColumns)
             put("minimalHorizontalAlign", s.minimalHorizontalAlign.id)
             put("minimalAlignFromBottom", s.minimalAlignFromBottom)
@@ -78,23 +78,31 @@ object LauncherBackupManager {
             put("drawerIconSizeDp", s.drawerIconSizeDp)
             put("dockIconSizeSameAsHome", s.dockIconSizeSameAsHome)
             put("drawerIconSizeSameAsHome", s.drawerIconSizeSameAsHome)
-            put("showDockLabels", s.showDockLabels)
+            put("dockLabelStyle", LauncherStorage.serializeLabelStyleObj(s.dockLabelStyle))
+            put("drawerLabelStyle", LauncherStorage.serializeLabelStyleObj(s.drawerLabelStyle))
             put("homeLabelStyle", LauncherStorage.serializeLabelStyleObj(s.homeLabelStyle))
             put("horizontalLabelStyle", LauncherStorage.serializeLabelStyleObj(s.horizontalLabelStyle))
             put("verticalLabelStyle", LauncherStorage.serializeLabelStyleObj(s.verticalLabelStyle))
             put("categoriesLabelStyle", LauncherStorage.serializeLabelStyleObj(s.categoriesLabelStyle))
             put("categoryAppsLabelStyle", LauncherStorage.serializeLabelStyleObj(s.categoryAppsLabelStyle))
             put("tabLabelStyle", LauncherStorage.serializeLabelStyleObj(s.tabLabelStyle))
-            put("minimalDrawerLabelStyle", LauncherStorage.serializeMinimalDrawerLabelStyleObj(s.minimalDrawerLabelStyle))
-            put("minimalDrawerTwoColumns", s.minimalDrawerTwoColumns)
             put("showDock", s.showDock)
             put("dockUseRecentAppsWhenEmpty", s.dockUseRecentAppsWhenEmpty)
             put("showRecentApps", s.showRecentApps)
+            put("recentAppsAlignBottom", s.recentAppsAlignBottom)
             put("recentAppPackages", JSONArray(s.recentAppPackages))
+            put("drawerSearchAlignBottom", s.drawerSearchAlignBottom)
+            put("drawerSearchShape", s.drawerSearchShape.id)
+            put("drawerSearchSizePercent", s.drawerSearchSizePercent)
             put("drawerTransitionStyle", s.drawerTransitionStyle.id)
             put("wallpaperId", s.wallpaperId)
 
             put("drawerStyle", s.drawerStyle.id)
+            put("drawerFoldersFirst", s.drawerFoldersFirst)
+            put("closedFolderGridScale", s.closedFolderGridScale)
+            put("openFolderOpacityPercent", s.openFolderOpacityPercent)
+            put("folderMinimalModeIds", JSONArray(s.folderMinimalModeIds.toList()))
+            put("folderMinimalTwoColumnIds", JSONArray(s.folderMinimalTwoColumnIds.toList()))
             put("horizontalPageIndicatorStyle", s.horizontalPageIndicatorStyle.id)
             put("horizontalLoopPages", s.horizontalLoopPages)
             put("verticalFastScrollbar", s.verticalFastScrollbar)
@@ -107,7 +115,7 @@ object LauncherBackupManager {
             put("folderSortMode", s.folderSortMode.id)
             put("workProfileMode", s.workProfileMode.id)
             put("workProfileInHvAsFolder", s.workProfileInHvAsFolder)
-            put("workFirstInHvMode", s.workFirstInHvMode)
+            put("workPlacementOrder", s.workPlacementOrder.id)
             put("workAutoGroupStatus", s.workAutoGroupStatus)
             put("categoriesAlignBottom", s.categoriesAlignBottom)
             put("tabsAlignBottom", s.tabsAlignBottom)
@@ -140,8 +148,6 @@ object LauncherBackupManager {
                     s.gestureAppTargets.forEach { (k, v) -> put(k, v) }
                 })
             })
-
-            put("spacing", LauncherStorage.serializeSpacingConfigObj(s.spacingConfig))
 
             put("categories", JSONArray().apply {
                 s.categories.forEach { cat ->
@@ -282,8 +288,6 @@ object LauncherBackupManager {
             }
         }
 
-        val spacing = LauncherStorage.parseSpacingConfigObj(root.optJSONObject("spacing"))
-
         val categories = mutableListOf<AppCategory>()
         val catArr = root.optJSONArray("categories") ?: JSONArray()
         for (i in 0 until catArr.length()) {
@@ -394,6 +398,24 @@ object LauncherBackupManager {
                 MinimalHorizontalAlign.RIGHT -> 1f
             }
         }
+        val verticalLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("verticalLabelStyle"))
+        val drawerLabelStyle = if (root.has("drawerLabelStyle")) {
+            LauncherStorage.parseLabelStyleObj(root.optJSONObject("drawerLabelStyle"))
+        } else {
+            verticalLabelStyle
+        }
+        val dockLabelStyle = if (root.has("dockLabelStyle")) {
+            LauncherStorage.parseLabelStyleObj(root.optJSONObject("dockLabelStyle"), defaultShowLabels = false)
+        } else {
+            SectionLabelStyle(showLabels = root.optBoolean("showDockLabels", false), labelSizeSp = 12)
+        }
+        val workPlacementOrder = if (root.has("workPlacementOrder")) {
+            WorkPlacementOrder.fromId(LauncherStorage.optNullableString(root, "workPlacementOrder"))
+        } else if (root.optBoolean("workFirstInHvMode", false)) {
+            WorkPlacementOrder.FIRST
+        } else {
+            WorkPlacementOrder.ALPHABETICAL
+        }
 
         val stateData = LauncherStorage.sanitizeState(
             LauncherStateData(
@@ -418,9 +440,6 @@ object LauncherBackupManager {
                 folderSortMode = FolderSortMode.fromId(LauncherStorage.optNullableString(root, "folderSortMode")),
                 themeMode = LauncherThemeMode.fromId(LauncherStorage.optNullableString(root, "themeMode")),
                 drawerBackgroundMode = DrawerBackgroundMode.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundMode")),
-                drawerBackgroundSource = DrawerBackgroundSource.fromId(LauncherStorage.optNullableString(root, "drawerBackgroundSource")),
-                drawerBackgroundColor = root.optLong("drawerBackgroundColor", 0xFF0E0E10L),
-                drawerBackgroundImageUri = LauncherStorage.optNullableString(root, "drawerBackgroundImageUri"),
                 iconPackMode = IconPackMode.fromId(LauncherStorage.optNullableString(root, "iconPackMode")),
                 iconPackTonePercent = root.optInt("iconPackTonePercent", 8).coerceIn(0, 100),
                 iconPackUseMaterialYou = root.optBoolean("iconPackUseMaterialYou", false),
@@ -430,19 +449,22 @@ object LauncherBackupManager {
                 drawerIconSizeDp = LauncherInputValidator.clampIconSizeDp(root.optInt("drawerIconSizeDp", 60)),
                 dockIconSizeSameAsHome = root.optBoolean("dockIconSizeSameAsHome", false),
                 drawerIconSizeSameAsHome = root.optBoolean("drawerIconSizeSameAsHome", false),
-                showDockLabels = root.optBoolean("showDockLabels", false),
+                dockLabelStyle = dockLabelStyle,
+                drawerLabelStyle = drawerLabelStyle,
                 homeLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("homeLabelStyle")),
                 horizontalLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("horizontalLabelStyle")),
-                verticalLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("verticalLabelStyle")),
+                verticalLabelStyle = verticalLabelStyle,
                 categoriesLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("categoriesLabelStyle")),
                 categoryAppsLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("categoryAppsLabelStyle")),
                 tabLabelStyle = LauncherStorage.parseLabelStyleObj(root.optJSONObject("tabLabelStyle")),
-                minimalDrawerLabelStyle = LauncherStorage.parseMinimalDrawerLabelStyleObj(root.optJSONObject("minimalDrawerLabelStyle")),
-                minimalDrawerTwoColumns = root.optBoolean("minimalDrawerTwoColumns", false),
                 showDock = root.optBoolean("showDock", true),
                 dockUseRecentAppsWhenEmpty = root.optBoolean("dockUseRecentAppsWhenEmpty", false),
                 showRecentApps = root.optBoolean("showRecentApps", true),
+                recentAppsAlignBottom = root.optBoolean("recentAppsAlignBottom", false),
                 recentAppPackages = readStringList(root.optJSONArray("recentAppPackages")),
+                drawerSearchAlignBottom = root.optBoolean("drawerSearchAlignBottom", false),
+                drawerSearchShape = DrawerSearchShape.fromId(LauncherStorage.optNullableString(root, "drawerSearchShape")),
+                drawerSearchSizePercent = root.optInt("drawerSearchSizePercent", 100),
                 drawerTransitionStyle = DrawerTransitionStyle.fromId(LauncherStorage.optNullableString(root, "drawerTransitionStyle")),
                 wallpaperId = LauncherStorage.optNullableString(root, "wallpaperId") ?: "system",
                 swipeUpAction = GestureAction.fromId(LauncherStorage.optNullableString(gestures, "swipeUp"), GestureAction.OPEN_DRAWER),
@@ -465,13 +487,18 @@ object LauncherBackupManager {
                 homeFreeMode = root.optBoolean("homeFreeMode", true),
                 homeAppPositions = homeAppPositions,
                 homeFolders = homeFolders,
-                homeGridCols = root.optInt("homeGridCols", 4).coerceIn(3, 8),
-                homeGridRows = root.optInt("homeGridRows", 5).coerceIn(4, 10),
+                homeGridCols = root.optInt("homeGridCols", 4).coerceIn(MIN_HOME_GRID_COLS, MAX_HOME_GRID_COLS),
+                homeGridRows = root.optInt("homeGridRows", 7).coerceIn(MIN_HOME_GRID_ROWS, MAX_HOME_GRID_ROWS),
                 drawerGridCols = root.optInt("drawerGridCols", 4).coerceIn(2, 8),
-                drawerGridRows = root.optInt("drawerGridRows", 6).coerceIn(2, 12),
-                dockGridCols = root.optInt("dockGridCols", 5).coerceIn(1, 8),
+                drawerGridRows = root.optInt("drawerGridRows", 7).coerceIn(2, 12),
+                dockGridCols = root.optInt("dockGridCols", 4).coerceIn(1, 8),
                 dockGridRows = root.optInt("dockGridRows", 1).coerceIn(1, 3),
                 drawerStyle = drawerStyle,
+                drawerFoldersFirst = root.optBoolean("drawerFoldersFirst", false),
+                closedFolderGridScale = root.optInt("closedFolderGridScale", 1),
+                openFolderOpacityPercent = root.optInt("openFolderOpacityPercent", 78),
+                folderMinimalModeIds = readStringList(root.optJSONArray("folderMinimalModeIds")).toSet(),
+                folderMinimalTwoColumnIds = readStringList(root.optJSONArray("folderMinimalTwoColumnIds")).toSet(),
                 useDrawerFolders = drawerStyle == AppDrawerStyle.FOLDERS,
                 horizontalPageIndicatorStyle = PageIndicatorStyle.fromId(LauncherStorage.optNullableString(root, "horizontalPageIndicatorStyle")),
                 horizontalLoopPages = root.optBoolean("horizontalLoopPages", false),
@@ -495,6 +522,7 @@ object LauncherBackupManager {
                 minimalShowClock = root.optBoolean("minimalShowClock", true),
                 minimalShowDate = root.optBoolean("minimalShowDate", true),
                 minimalShowWeather = root.optBoolean("minimalShowWeather", true),
+                minimalClockSizeSp = root.optInt("minimalClockSizeSp", 54),
                 minimalTwoColumns = root.optBoolean("minimalTwoColumns", false),
                 minimalHorizontalAlign = MinimalHorizontalAlign.fromId(LauncherStorage.optNullableString(root, "minimalHorizontalAlign")),
                 minimalAlignFromBottom = root.optBoolean("minimalAlignFromBottom", false),
@@ -525,8 +553,6 @@ object LauncherBackupManager {
                 workIconShapeSameAsPersonal = root.optBoolean("workIconShapeSameAsPersonal", false),
                 useThemedIcons = root.optBoolean("useThemedIcons", false),
                 fontStyle = LauncherFontStyle.fromId(LauncherStorage.optNullableString(root, "fontStyle")),
-                enableBlurBehindOverlays = root.optBoolean("enableBlurBehindOverlays", true),
-                surfaceConfig = LauncherStorage.parseSurfaceConfigObj(root.optJSONObject("surfaceConfig")),
                 showLayoutSwitchQuickSetting = root.optBoolean("showLayoutSwitchQuickSetting", true),
                 workProfileMode = workProfileMode,
                 workProfileInHvAsFolder = if (root.has("workProfileInHvAsFolder")) {
@@ -534,9 +560,8 @@ object LauncherBackupManager {
                 } else {
                     workProfileMode == WorkProfileDisplayMode.FOLDER
                 },
-                workFirstInHvMode = root.optBoolean("workFirstInHvMode", false),
+                workPlacementOrder = workPlacementOrder,
                 workAutoGroupStatus = LauncherStorage.optNullableString(root, "workAutoGroupStatus") ?: "none",
-                spacingConfig = spacing,
                 drawerFolders = drawerFolders,
                 hvDrawerOrder = readStringList(root.optJSONArray("hvDrawerOrder")),
                 categoryOrder = readStringList(root.optJSONArray("categoryOrder")),
